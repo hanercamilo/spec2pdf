@@ -1,0 +1,2345 @@
+<!DOCTYPE html>
+<html lang="es" class="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/svg+xml" href="./favicons/logo.svg" />
+  <title>Spec2PDF Studio — Documentación Corporativa OpenAPI / Swagger a PDF</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/pdfmake.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/vfs_fonts.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+    }
+    html.dark {
+      color-scheme: dark;
+    }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .dropzone-active {
+      border-color: #2563eb !important;
+      background-color: rgba(37, 99, 235, 0.08) !important;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.45);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.7);
+    }
+    .method-badge {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      min-width: 3.6rem;
+      text-align: center;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+  <!-- Top Navigation Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+          <i data-lucide="file-code-2" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base font-bold tracking-tight truncate">Spec2PDF Studio</h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-blue-50 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-200/70 dark:border-blue-800/70">
+              pdfmake Engine
+            </span>
+          </div>
+          <p id="header-spec-meta" class="text-xs text-slate-500 dark:text-slate-400 truncate">
+            Swagger 2.0 &amp; OpenAPI 3.x a PDF Corporativo
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btn-theme-toggle" type="button" title="Cambiar modo claro/oscuro"
+          class="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+          <i data-lucide="moon" id="icon-theme-dark" class="w-4 h-4 block dark:hidden"></i>
+          <i data-lucide="sun" id="icon-theme-light" class="w-4 h-4 hidden dark:block"></i>
+        </button>
+
+        <button id="btn-preview-top" type="button"
+          class="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+          <span>Vista previa PDF</span>
+        </button>
+
+        <button id="btn-download-pdf" type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span>Descargar PDF</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- Left Sidebar: Source, Branding & PDF Configuration -->
+    <aside class="lg:col-span-5 xl:col-span-4 space-y-4">
+
+      <!-- Card 1: Spec Source -->
+      <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <i data-lucide="upload-cloud" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+            <h2 class="text-sm font-semibold">1. Origen OpenAPI / Swagger</h2>
+          </div>
+          <button id="btn-open-paste" type="button" class="text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
+            Pegar JSON/YAML
+          </button>
+        </div>
+
+        <div class="p-4 space-y-3">
+          <!-- Source Mode Tabs -->
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-xs">
+            <button id="src-tab-url" type="button"
+              class="py-1.5 rounded-md font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs transition-all">
+              URL
+            </button>
+            <button id="src-tab-file" type="button"
+              class="py-1.5 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">
+              Archivo
+            </button>
+            <button id="src-tab-text" type="button"
+              class="py-1.5 rounded-md font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">
+              Pegar JSON
+            </button>
+          </div>
+
+          <!-- Source Panel: URL + Local Proxy -->
+          <div id="src-panel-url" class="space-y-2.5">
+            <form id="form-url-load" class="flex gap-2">
+              <div class="relative flex-1 min-w-0">
+                <i data-lucide="link" class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                <input id="input-spec-url" type="url" placeholder="https://servidor/swagger/v1/swagger.json"
+                  class="w-full pl-8 pr-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors">
+              </div>
+              <button id="btn-load-url" type="submit"
+                class="px-3 py-2 rounded-lg text-xs font-medium bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 hover:opacity-90 transition-opacity shrink-0">
+                Cargar
+              </button>
+            </form>
+
+            <!-- Local Proxy Controls -->
+            <div class="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-2.5 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <label class="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer">
+                  <input id="chk-use-proxy" type="checkbox" class="rounded text-blue-600 focus:ring-blue-500">
+                  <span>Usar proxy local (<span class="font-mono text-[11px]">/api/proxy</span>)</span>
+                </label>
+                <span id="badge-proxy-status" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400">Directo</span>
+              </div>
+              <div id="proxy-config-box" class="hidden space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                <div class="flex items-center gap-2">
+                  <input id="input-proxy-endpoint" type="text" value="/api/proxy?url="
+                    class="flex-1 px-2 py-1 text-[11px] font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                  <label class="flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer shrink-0" title="Permite certificados SSL autofirmados en servidores internos">
+                    <input id="chk-proxy-insecure" type="checkbox" class="rounded text-blue-600 focus:ring-blue-500">
+                    <span>SSL interno</span>
+                  </label>
+                </div>
+                <p class="text-[10px] text-slate-500 dark:text-slate-400">
+                  Ejecuta <span class="font-mono">node server.mjs</span> en tu equipo para evitar bloqueos del navegador.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Source Panel: Drag & Drop File -->
+          <div id="src-panel-file" class="hidden">
+            <div id="spec-dropzone" tabindex="0" role="button" aria-label="Arrastrar o seleccionar archivo swagger.json o openapi.yaml"
+              class="border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-xl p-4 text-center cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+              <input id="input-spec-file" type="file" accept=".json,.yaml,.yml,application/json,text/yaml" class="hidden">
+              <div class="w-9 h-9 mx-auto mb-2 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-500 dark:text-slate-400">
+                <i data-lucide="file-json" class="w-4 h-4"></i>
+              </div>
+              <p class="text-xs font-medium text-slate-700 dark:text-slate-200">
+                Arrastra tu <span class="font-mono text-blue-600 dark:text-blue-400">swagger.json</span> o <span class="font-mono text-blue-600 dark:text-blue-400">.yaml</span>
+              </p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                o haz clic para seleccionar — 100% local en tu navegador
+              </p>
+            </div>
+          </div>
+
+          <!-- Source Panel: Direct Text Paste -->
+          <div id="src-panel-text" class="hidden space-y-2">
+            <textarea id="textarea-inline-spec" rows="7" placeholder='Pega aquí tu swagger.json o openapi.yaml completo...'
+              class="w-full p-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex gap-1.5">
+                <button id="btn-inline-format" type="button"
+                  class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  Formatear
+                </button>
+                <button id="btn-inline-clear" type="button"
+                  class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  Limpiar
+                </button>
+              </div>
+              <button id="btn-inline-apply" type="button"
+                class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white transition-colors">
+                Aplicar JSON/YAML
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Samples -->
+          <div class="flex flex-wrap items-center gap-1.5 pt-1">
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Probar con:</span>
+            <button id="btn-sample-corp" type="button"
+              class="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+              API Corporativa Demo
+            </button>
+            <button id="btn-sample-petstore" type="button"
+              class="px-2 py-1 rounded-md text-[11px] font-medium bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors">
+              Petstore v3 (URL)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 2: Corporate Branding -->
+      <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <i data-lucide="palette" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+          <h2 class="text-sm font-semibold">2. Identidad Corporativa</h2>
+        </div>
+
+        <div class="p-4 space-y-3.5">
+          <!-- Logo Upload -->
+          <div>
+            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Logo de la empresa (portada y cabecera)</label>
+            <div class="flex items-center gap-3">
+              <div id="logo-preview-box"
+                class="w-16 h-12 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 flex items-center justify-center overflow-hidden shrink-0">
+                <i data-lucide="image" id="logo-placeholder-icon" class="w-4 h-4 text-slate-400"></i>
+                <img id="logo-preview-img" alt="Logo corporativo" class="hidden max-w-full max-h-full object-contain p-1">
+              </div>
+              <div class="flex-1 min-w-0 flex flex-wrap gap-1.5">
+                <input id="input-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden">
+                <button id="btn-upload-logo" type="button"
+                  class="px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                  Subir logo
+                </button>
+                <button id="btn-remove-logo" type="button"
+                  class="hidden px-2.5 py-1.5 rounded-lg text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
+                  Quitar
+                </button>
+                <p class="w-full text-[11px] text-slate-500 dark:text-slate-400">PNG, JPG, WebP o SVG</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Company & Classification -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="input-company-name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Empresa / Organización</label>
+              <input id="input-company-name" type="text" value="Acme Financial Tech"
+                class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            </div>
+            <div>
+              <label for="select-classification" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Clasificación</label>
+              <select id="select-classification"
+                class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="CONFIDENCIAL">Confidencial</option>
+                <option value="USO INTERNO">Uso Interno</option>
+                <option value="SOCIOS / PARTNERS">Socios / Partners</option>
+                <option value="PÚBLICO">Público</option>
+                <option value="">Sin etiqueta</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label for="input-footer-text" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Pie de página corporativo</label>
+            <input id="input-footer-text" type="text" value="Documentación Técnica Oficial — Prohibida su distribución no autorizada"
+              class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+
+          <!-- Brand Color Presets + Custom Picker -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-medium text-slate-700 dark:text-slate-300">Color de marca del PDF</label>
+              <span id="label-primary-hex" class="font-mono text-[11px] text-slate-500 dark:text-slate-400">#1E3A8A</span>
+            </div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <button type="button" data-color="#1E3A8A" title="Azul Corporativo" class="color-preset w-6 h-6 rounded-full bg-[#1E3A8A] ring-2 ring-offset-2 ring-blue-500 dark:ring-offset-slate-900"></button>
+              <button type="button" data-color="#0F172A" title="Carbón Ejecutivo" class="color-preset w-6 h-6 rounded-full bg-[#0F172A]"></button>
+              <button type="button" data-color="#047857" title="Esmeralda FinTech" class="color-preset w-6 h-6 rounded-full bg-[#047857]"></button>
+              <button type="button" data-color="#4338CA" title="Índigo Tech" class="color-preset w-6 h-6 rounded-full bg-[#4338CA]"></button>
+              <button type="button" data-color="#9F1239" title="Borgoña" class="color-preset w-6 h-6 rounded-full bg-[#9F1239]"></button>
+              <button type="button" data-color="#0369A1" title="Azul Océano" class="color-preset w-6 h-6 rounded-full bg-[#0369A1]"></button>
+              <label class="inline-flex items-center gap-1.5 ml-auto text-[11px] text-slate-600 dark:text-slate-400 cursor-pointer">
+                <span>Personalizado</span>
+                <input id="input-primary-color" type="color" value="#1E3A8A" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent p-0">
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Card 3: Document Structure & Options -->
+      <section class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+        <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center gap-2">
+          <i data-lucide="sliders-horizontal" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+          <h2 class="text-sm font-semibold">3. Estructura del PDF</h2>
+        </div>
+
+        <div class="p-4 space-y-3.5">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="select-page-size" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Tamaño de página</label>
+              <select id="select-page-size"
+                class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="A4">A4 (Estándar)</option>
+                <option value="LETTER">Carta (Letter)</option>
+              </select>
+            </div>
+            <div>
+              <label for="select-schema-style" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Estilo de payloads</label>
+              <select id="select-schema-style"
+                class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="both">Tabla + JSON</option>
+                <option value="table">Solo tabla</option>
+                <option value="json">Solo ejemplo JSON</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 pt-1">
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-cover" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Portada corporativa</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-toc" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Tabla de contenido</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-servers" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Servidores / Entornos</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-security" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Seguridad / Auth</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-examples" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Ejemplos Request/Res</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+              <input id="chk-schemas" type="checkbox" checked class="rounded text-blue-600 focus:ring-blue-500">
+              <span>Apéndice de modelos</span>
+            </label>
+          </div>
+
+          <!-- Tag Filter -->
+          <div class="pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-medium text-slate-700 dark:text-slate-300">Filtrar módulos (Tags)</span>
+              <div class="flex gap-2 text-[11px]">
+                <button id="btn-tags-all" type="button" class="text-blue-600 dark:text-blue-400 hover:underline">Todos</button>
+                <button id="btn-tags-none" type="button" class="text-slate-500 dark:text-slate-400 hover:underline">Ninguno</button>
+              </div>
+            </div>
+            <div id="tag-filter-list" class="flex flex-wrap gap-1.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Right Workspace: Live Spec Inspector & PDF Preview -->
+    <section class="lg:col-span-7 xl:col-span-8 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm overflow-hidden">
+
+      <!-- Tabs Bar -->
+      <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70 dark:bg-slate-900/60">
+        <div class="inline-flex rounded-lg p-0.5 bg-slate-200/70 dark:bg-slate-800">
+          <button id="tab-inspector" type="button"
+            class="px-3 py-1.5 rounded-md text-xs font-semibold bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm transition-all">
+            Inspector de API
+          </button>
+          <button id="tab-pdf-preview" type="button"
+            class="px-3 py-1.5 rounded-md text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-all">
+            Vista Previa PDF
+          </button>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <div id="inspector-search-wrap" class="relative">
+            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="input-endpoint-search" type="search" placeholder="Filtrar endpoint..."
+              class="pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-blue-500 w-44 sm:w-56">
+          </div>
+          <button id="btn-refresh-preview" type="button"
+            class="hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>Actualizar PDF</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel A: Spec Inspector -->
+      <div id="panel-inspector" class="p-4 sm:p-5 space-y-5">
+        <!-- API Summary Banner -->
+        <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="spec-title" class="text-lg font-bold tracking-tight">—</h2>
+                <span id="spec-version" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">v0.0.0</span>
+                <span id="spec-format" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">OpenAPI</span>
+              </div>
+              <p id="spec-description" class="text-xs text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- KPI Row -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-4">
+            <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5">
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Endpoints activos</p>
+              <p id="stat-endpoints" class="text-lg font-bold mt-0.5">0</p>
+            </div>
+            <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5">
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Módulos (Tags)</p>
+              <p id="stat-tags" class="text-lg font-bold mt-0.5">0</p>
+            </div>
+            <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5">
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Modelos (Schemas)</p>
+              <p id="stat-schemas" class="text-lg font-bold mt-0.5">0</p>
+            </div>
+            <div class="rounded-lg bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-2.5">
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">Seguridad</p>
+              <p id="stat-security" class="text-lg font-bold mt-0.5">0</p>
+            </div>
+          </div>
+
+          <!-- Method Distribution Bar -->
+          <div id="method-summary-pills" class="flex flex-wrap gap-1.5 mt-3"></div>
+        </div>
+
+        <!-- Endpoints Grouped List -->
+        <div id="endpoints-container" class="space-y-4">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Panel B: Embedded PDF Preview -->
+      <div id="panel-pdf-preview" class="hidden flex-col">
+        <div id="pdf-loading-state" class="hidden py-16 text-center">
+          <div class="w-8 h-8 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
+          <p class="text-xs font-medium text-slate-600 dark:text-slate-300">Compilando PDF corporativo con pdfmake...</p>
+        </div>
+
+        <div id="pdf-frame-wrap" class="w-full h-[740px] bg-slate-200 dark:bg-slate-950 relative">
+          <iframe id="pdf-preview-iframe" title="Vista previa del PDF corporativo" class="w-full h-full border-0"></iframe>
+        </div>
+
+        <div class="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+          <span>Si tu navegador bloquea el visor PDF embebido, puedes abrirlo o descargarlo directamente.</span>
+          <div class="flex gap-2">
+            <button id="btn-open-pdf-tab" type="button" class="text-blue-600 dark:text-blue-400 font-medium hover:underline">
+              Abrir en pestaña nueva
+            </button>
+            <span>·</span>
+            <button id="btn-download-pdf-secondary" type="button" class="text-blue-600 dark:text-blue-400 font-medium hover:underline">
+              Descargar .pdf
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal: Paste Raw JSON / YAML -->
+  <div id="modal-paste" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xl overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold">Pegar especificación Swagger / OpenAPI (JSON o YAML)</h3>
+        <button id="btn-close-paste" type="button" class="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4">
+        <textarea id="textarea-raw-spec" rows="13" placeholder='{ "openapi": "3.0.3", "info": { "title": "Mi API", "version": "1.0.0" }, "paths": {} }'
+          class="w-full p-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+      </div>
+      <div class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex justify-end gap-2 bg-slate-50 dark:bg-slate-900/60">
+        <button id="btn-cancel-paste" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800">
+          Cancelar
+        </button>
+        <button id="btn-apply-paste" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white">
+          Cargar especificación
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* =====================================================================
+       * 1. BUILT-IN CORPORATE SAMPLE SPEC (OpenAPI 3.0.3)
+       * ===================================================================*/
+      const DEMO_CORPORATE_SPEC = {
+        openapi: '3.0.3',
+        info: {
+          title: 'Acme Payments & Treasury API',
+          version: '2.4.0',
+          description: 'API corporativa para procesamiento de pagos en tiempo real, conciliación bancaria y gestión de cuentas empresariales con trazabilidad completa.',
+          contact: {
+            name: 'Arquitectura de Integraciones',
+            email: 'api-support@acmefintech.example',
+            url: 'https://developers.acmefintech.example'
+          },
+          license: {
+            name: 'Licencia Propietaria Corporativa'
+          }
+        },
+        servers: [
+          { url: 'https://api.acmefintech.example/v2', description: 'Producción' },
+          { url: 'https://sandbox.acmefintech.example/v2', description: 'Sandbox de Integración' }
+        ],
+        tags: [
+          { name: 'Pagos', description: 'Creación, consulta y reversión de transferencias corporativas.' },
+          { name: 'Cuentas', description: 'Saldos en tiempo real y movimientos contables.' },
+          { name: 'Webhooks', description: 'Suscripción a eventos asíncronos firmados con HMAC.' }
+        ],
+        components: {
+          securitySchemes: {
+            BearerAuth: {
+              type: 'http',
+              scheme: 'bearer',
+              bearerFormat: 'JWT',
+              description: 'Token OAuth2 / JWT emitido por el Identity Provider corporativo.'
+            },
+            ApiKeyHeader: {
+              type: 'apiKey',
+              in: 'header',
+              name: 'X-Client-Key',
+              description: 'Identificador de aplicación cliente asignado por Seguridad.'
+            }
+          },
+          schemas: {
+            PaymentRequest: {
+              type: 'object',
+              required: ['sourceAccountId', 'destinationIban', 'amount', 'currency'],
+              properties: {
+                sourceAccountId: { type: 'string', example: 'acc_9f83b210', description: 'ID de la cuenta corporativa origen.' },
+                destinationIban: { type: 'string', example: 'CO450012345678901234', description: 'Cuenta bancaria destino en formato estándar.' },
+                amount: { type: 'number', format: 'double', example: 12500.50, description: 'Monto exacto a transferir.' },
+                currency: { type: 'string', enum: ['USD', 'COP', 'EUR'], example: 'USD', description: 'Código ISO-4217.' },
+                reference: { type: 'string', example: 'FAC-2026-0891', description: 'Referencia interna para conciliación.' }
+              }
+            },
+            PaymentResponse: {
+              type: 'object',
+              required: ['paymentId', 'status', 'createdAt'],
+              properties: {
+                paymentId: { type: 'string', example: 'pay_01J9X8A2B3C4', description: 'Identificador único de la transacción.' },
+                status: { type: 'string', enum: ['PENDING', 'SETTLED', 'REJECTED'], example: 'SETTLED', description: 'Estado actual de liquidación.' },
+                amount: { type: 'number', example: 12500.50, description: 'Monto liquidado.' },
+                currency: { type: 'string', example: 'USD', description: 'Moneda de la operación.' },
+                createdAt: { type: 'string', format: 'date-time', example: '2026-11-27T14:30:00Z', description: 'Timestamp UTC de creación.' }
+              }
+            },
+            AccountBalance: {
+              type: 'object',
+              required: ['accountId', 'available', 'currency'],
+              properties: {
+                accountId: { type: 'string', example: 'acc_9f83b210', description: 'Identificador de cuenta.' },
+                available: { type: 'number', example: 482910.75, description: 'Saldo disponible inmediato.' },
+                pending: { type: 'number', example: 15000.00, description: 'Fondos en tránsito.' },
+                currency: { type: 'string', example: 'USD', description: 'Moneda base.' }
+              }
+            },
+            WebhookSubscription: {
+              type: 'object',
+              required: ['targetUrl', 'events'],
+              properties: {
+                targetUrl: { type: 'string', format: 'uri', example: 'https://erp.empresa.example/hooks/payments', description: 'Endpoint HTTPS receptor.' },
+                events: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  example: ['payment.settled', 'payment.rejected'],
+                  description: 'Lista de eventos suscritos.'
+                },
+                active: { type: 'boolean', example: true, description: 'Indica si el webhook está activo.' }
+              }
+            },
+            ErrorModel: {
+              type: 'object',
+              required: ['code', 'message'],
+              properties: {
+                code: { type: 'string', example: 'INSUFFICIENT_FUNDS', description: 'Código de error de negocio.' },
+                message: { type: 'string', example: 'La cuenta origen no tiene saldo suficiente.', description: 'Detalle legible.' },
+                traceId: { type: 'string', example: 'trc_771a8b9c', description: 'ID de trazabilidad para soporte.' }
+              }
+            }
+          }
+        },
+        security: [{ BearerAuth: [] }],
+        paths: {
+          '/payments': {
+            post: {
+              tags: ['Pagos'],
+              summary: 'Crear transferencia corporativa',
+              description: 'Inicia una transferencia inmediata validando límites diarios e idempotencia.',
+              operationId: 'createPayment',
+              parameters: [
+                { name: 'Idempotency-Key', in: 'header', required: true, schema: { type: 'string' }, description: 'UUID único para evitar cobros duplicados.' }
+              ],
+              requestBody: {
+                required: true,
+                content: {
+                  'application/json': { schema: { $ref: '#/components/schemas/PaymentRequest' } }
+                }
+              },
+              responses: {
+                '201': {
+                  description: 'Pago creado y en proceso de liquidación.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentResponse' } } }
+                },
+                '400': {
+                  description: 'Validación fallida o fondos insuficientes.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorModel' } } }
+                },
+                '401': { description: 'Token JWT ausente o expirado.' }
+              }
+            },
+            get: {
+              tags: ['Pagos'],
+              summary: 'Listar pagos por rango de fechas',
+              description: 'Retorna el historial paginado de pagos filtrable por estado y moneda.',
+              operationId: 'listPayments',
+              parameters: [
+                { name: 'status', in: 'query', required: false, schema: { type: 'string', enum: ['PENDING', 'SETTLED', 'REJECTED'] }, description: 'Filtrar por estado.' },
+                { name: 'limit', in: 'query', required: false, schema: { type: 'integer', default: 25 }, description: 'Cantidad máxima de resultados por página.' }
+              ],
+              responses: {
+                '200': {
+                  description: 'Listado obtenido correctamente.',
+                  content: {
+                    'application/json': {
+                      schema: { type: 'array', items: { $ref: '#/components/schemas/PaymentResponse' } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          '/payments/{paymentId}': {
+            get: {
+              tags: ['Pagos'],
+              summary: 'Consultar detalle de un pago',
+              description: 'Obtiene el estado actualizado y comprobante de liquidación de una operación.',
+              operationId: 'getPaymentById',
+              parameters: [
+                { name: 'paymentId', in: 'path', required: true, schema: { type: 'string' }, description: 'ID único del pago.' }
+              ],
+              responses: {
+                '200': {
+                  description: 'Detalle del pago.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/PaymentResponse' } } }
+                },
+                '404': {
+                  description: 'Pago no encontrado.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/ErrorModel' } } }
+                }
+              }
+            },
+            delete: {
+              tags: ['Pagos'],
+              summary: 'Cancelar pago programado',
+              description: 'Anula una transferencia que aún se encuentre en estado PENDING.',
+              operationId: 'cancelPayment',
+              parameters: [
+                { name: 'paymentId', in: 'path', required: true, schema: { type: 'string' }, description: 'ID del pago a anular.' }
+              ],
+              responses: {
+                '204': { description: 'Pago cancelado exitosamente.' },
+                '409': { description: 'El pago ya fue liquidado y no puede cancelarse.' }
+              }
+            }
+          },
+          '/accounts/{accountId}/balance': {
+            get: {
+              tags: ['Cuentas'],
+              summary: 'Consultar saldo en tiempo real',
+              description: 'Devuelve el saldo disponible y en tránsito de la cuenta corporativa.',
+              operationId: 'getAccountBalance',
+              parameters: [
+                { name: 'accountId', in: 'path', required: true, schema: { type: 'string' }, description: 'Identificador de la cuenta.' }
+              ],
+              responses: {
+                '200': {
+                  description: 'Saldos consultados.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/AccountBalance' } } }
+                }
+              }
+            }
+          },
+          '/webhooks': {
+            post: {
+              tags: ['Webhooks'],
+              summary: 'Registrar suscripción de eventos',
+              description: 'Configura un endpoint HTTPS para recibir notificaciones firmadas.',
+              operationId: 'createWebhook',
+              requestBody: {
+                required: true,
+                content: { 'application/json': { schema: { $ref: '#/components/schemas/WebhookSubscription' } } }
+              },
+              responses: {
+                '201': {
+                  description: 'Suscripción creada.',
+                  content: { 'application/json': { schema: { $ref: '#/components/schemas/WebhookSubscription' } } }
+                }
+              }
+            }
+          }
+        }
+      };
+
+      /* =====================================================================
+       * 2. OPENAPI / SWAGGER PARSER & NORMALIZER (Architecture Layer)
+       * ===================================================================*/
+      const HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete', 'options', 'head'];
+
+      const METHOD_COLORS = {
+        GET:     { bg: '#DBEAFE', text: '#1D4ED8', badgeClass: 'bg-blue-100 text-blue-700 dark:bg-blue-950/80 dark:text-blue-300' },
+        POST:    { bg: '#DCFCE7', text: '#15803D', badgeClass: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300' },
+        PUT:     { bg: '#FEF3C7', text: '#B45309', badgeClass: 'bg-amber-100 text-amber-700 dark:bg-amber-950/80 dark:text-amber-300' },
+        PATCH:   { bg: '#F3E8FF', text: '#7E22CE', badgeClass: 'bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300' },
+        DELETE:  { bg: '#FFE4E6', text: '#BE123C', badgeClass: 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300' },
+        OPTIONS: { bg: '#E2E8F0', text: '#475569', badgeClass: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300' },
+        HEAD:    { bg: '#E2E8F0', text: '#475569', badgeClass: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300' }
+      };
+
+      const SpecParser = {
+        parseRawText(rawText) {
+          const trimmed = (rawText || '').trim();
+          if (!trimmed) throw new Error('El contenido está vacío.');
+          let obj;
+          try {
+            obj = JSON.parse(trimmed);
+          } catch {
+            if (typeof jsyaml !== 'undefined') {
+              obj = jsyaml.load(trimmed);
+            } else {
+              throw new Error('No se pudo parsear como JSON y el parser YAML no está disponible.');
+            }
+          }
+          if (!obj || typeof obj !== 'object') {
+            throw new Error('La especificación no es un objeto válido.');
+          }
+          if (!obj.openapi && !obj.swagger) {
+            throw new Error('No se detectó el campo "openapi" ni "swagger" en el archivo.');
+          }
+          return this.normalize(obj);
+        },
+
+        resolveRef(root, refString) {
+          if (typeof refString !== 'string' || !refString.startsWith('#/')) return null;
+          const parts = refString.slice(2).split('/').map(p => p.replace(/~1/g, '/').replace(/~0/g, '~'));
+          let curr = root;
+          for (const part of parts) {
+            if (curr && typeof curr === 'object' && part in curr) {
+              curr = curr[part];
+            } else {
+              return null;
+            }
+          }
+          return curr;
+        },
+
+        derefSchema(root, schema, seen = new Set(), depth = 0) {
+          if (!schema || typeof schema !== 'object') return {};
+          if (depth > 8) return { type: 'object', description: '(referencia profunda)' };
+
+          if (schema.$ref) {
+            const refName = schema.$ref.split('/').pop();
+            if (seen.has(schema.$ref)) {
+              return { type: refName, description: '(referencia circular)' };
+            }
+            const resolved = this.resolveRef(root, schema.$ref);
+            if (!resolved) return { type: refName };
+            const nextSeen = new Set(seen);
+            nextSeen.add(schema.$ref);
+            const expanded = this.derefSchema(root, resolved, nextSeen, depth + 1);
+            return { ...expanded, _refName: refName };
+          }
+
+          if (Array.isArray(schema.allOf)) {
+            const merged = { type: 'object', properties: {}, required: [] };
+            for (const sub of schema.allOf) {
+              const s = this.derefSchema(root, sub, seen, depth + 1);
+              if (s.properties) Object.assign(merged.properties, s.properties);
+              if (Array.isArray(s.required)) merged.required.push(...s.required);
+              if (!merged.description && s.description) merged.description = s.description;
+            }
+            merged.required = [...new Set(merged.required)];
+            return merged;
+          }
+
+          if (Array.isArray(schema.oneOf) && schema.oneOf.length) {
+            return this.derefSchema(root, schema.oneOf[0], seen, depth + 1);
+          }
+          if (Array.isArray(schema.anyOf) && schema.anyOf.length) {
+            return this.derefSchema(root, schema.anyOf[0], seen, depth + 1);
+          }
+
+          const out = { ...schema };
+          if (out.items) {
+            out.items = this.derefSchema(root, out.items, seen, depth + 1);
+          }
+          if (out.properties && typeof out.properties === 'object') {
+            const props = {};
+            for (const [k, v] of Object.entries(out.properties)) {
+              props[k] = this.derefSchema(root, v, seen, depth + 1);
+            }
+            out.properties = props;
+          }
+          return out;
+        },
+
+        generateExample(schema, depth = 0) {
+          if (!schema || typeof schema !== 'object' || depth > 5) return null;
+          if (schema.example !== undefined) return schema.example;
+          if (schema.default !== undefined) return schema.default;
+          if (Array.isArray(schema.enum) && schema.enum.length) return schema.enum[0];
+
+          const type = schema.type || (schema.properties ? 'object' : (schema.items ? 'array' : 'string'));
+          if (type === 'object') {
+            const obj = {};
+            if (schema.properties) {
+              for (const [k, v] of Object.entries(schema.properties)) {
+                obj[k] = this.generateExample(v, depth + 1);
+              }
+            }
+            return obj;
+          }
+          if (type === 'array') {
+            const itemEx = this.generateExample(schema.items || { type: 'string' }, depth + 1);
+            return itemEx !== null ? [itemEx] : [];
+          }
+          if (type === 'integer' || type === 'number') return type === 'integer' ? 100 : 125.5;
+          if (type === 'boolean') return true;
+          if (schema.format === 'date-time') return '2026-11-27T12:00:00Z';
+          if (schema.format === 'date') return '2026-11-27';
+          if (schema.format === 'email') return 'usuario@empresa.example';
+          if (schema.format === 'uri') return 'https://api.empresa.example/recurso';
+          if (schema.format === 'uuid') return '550e8400-e29b-41d4-a716-446655440000';
+          return 'string';
+        },
+
+        formatTypeLabel(schema) {
+          if (!schema) return 'any';
+          if (schema._refName && !schema.properties && schema.type === schema._refName) return schema._refName;
+          if (schema.type === 'array') {
+            const inner = schema.items ? (schema.items._refName || this.formatTypeLabel(schema.items)) : 'any';
+            return `array<${inner}>`;
+          }
+          const base = schema._refName || schema.type || (schema.properties ? 'object' : 'any');
+          return schema.format ? `${base} (${schema.format})` : base;
+        },
+
+        flattenSchemaRows(schema, prefix = '', requiredList = [], depth = 0) {
+          const rows = [];
+          if (!schema || depth > 4) return rows;
+
+          if (schema.type === 'array' && schema.items && schema.items.properties) {
+            return this.flattenSchemaRows(schema.items, prefix ? `${prefix}[]` : '[]', schema.items.required || [], depth + 1);
+          }
+
+          if (schema.properties && typeof schema.properties === 'object') {
+            const reqSet = new Set(schema.required || requiredList || []);
+            for (const [key, prop] of Object.entries(schema.properties)) {
+              const fieldPath = prefix ? `${prefix}.${key}` : key;
+              let desc = prop.description || '';
+              if (Array.isArray(prop.enum) && prop.enum.length) {
+                desc += (desc ? ' ' : '') + `[${prop.enum.join(' | ')}]`;
+              }
+              rows.push({
+                name: fieldPath,
+                type: this.formatTypeLabel(prop),
+                required: reqSet.has(key),
+                description: desc || '—'
+              });
+              if (prop.properties && depth < 3) {
+                rows.push(...this.flattenSchemaRows(prop, fieldPath, prop.required || [], depth + 1));
+              }
+            }
+          }
+          return rows;
+        },
+
+        normalize(raw) {
+          const isSwagger2 = Boolean(raw.swagger && String(raw.swagger).startsWith('2'));
+          const info = raw.info || {};
+
+          // Servers
+          let servers = [];
+          if (isSwagger2) {
+            const schemes = Array.isArray(raw.schemes) && raw.schemes.length ? raw.schemes : ['https'];
+            const host = raw.host || 'api.ejemplo.com';
+            const basePath = raw.basePath || '';
+            servers = schemes.map(s => ({ url: `${s}://${host}${basePath}`, description: 'Servidor configurado' }));
+          } else if (Array.isArray(raw.servers)) {
+            servers = raw.servers.map(s => ({ url: s.url || '', description: s.description || 'Entorno' }));
+          }
+
+          // Security Schemes
+          const rawSec = isSwagger2 ? (raw.securityDefinitions || {}) : ((raw.components && raw.components.securitySchemes) || {});
+          const securitySchemes = Object.entries(rawSec).map(([name, def]) => ({
+            name,
+            type: def.type || 'unknown',
+            details: def.scheme ? `${def.scheme}${def.bearerFormat ? ' (' + def.bearerFormat + ')' : ''}` : (def.in ? `${def.in}: ${def.name || ''}` : (def.flow || '—')),
+            description: def.description || '—'
+          }));
+
+          // Tag descriptions lookup
+          const tagMeta = new Map();
+          if (Array.isArray(raw.tags)) {
+            for (const t of raw.tags) {
+              if (t && t.name) tagMeta.set(t.name, t.description || '');
+            }
+          }
+
+          // Operations grouped by Tag
+          const tagGroups = new Map();
+          const paths = raw.paths || {};
+
+          for (const [pathStr, pathItem] of Object.entries(paths)) {
+            if (!pathItem || typeof pathItem !== 'object') continue;
+            const commonParams = Array.isArray(pathItem.parameters) ? pathItem.parameters : [];
+
+            for (const method of HTTP_METHODS) {
+              const op = pathItem[method];
+              if (!op || typeof op !== 'object') continue;
+
+              const opTags = Array.isArray(op.tags) && op.tags.length ? op.tags : ['General'];
+              const rawParams = [...commonParams, ...(Array.isArray(op.parameters) ? op.parameters : [])]
+                .map(p => (p && p.$ref ? this.resolveRef(raw, p.$ref) : p))
+                .filter(Boolean);
+
+              const parameters = [];
+              let requestBody = null;
+
+              for (const p of rawParams) {
+                if (isSwagger2 && p.in === 'body') {
+                  const schema = this.derefSchema(raw, p.schema || {});
+                  requestBody = {
+                    required: Boolean(p.required),
+                    description: p.description || '',
+                    contentType: (op.consumes && op.consumes[0]) || 'application/json',
+                    schema,
+                    rows: this.flattenSchemaRows(schema),
+                    example: this.generateExample(schema)
+                  };
+                } else {
+                  const pSchema = p.schema ? this.derefSchema(raw, p.schema) : { type: p.type || 'string', format: p.format };
+                  parameters.push({
+                    name: p.name || 'param',
+                    in: p.in || 'query',
+                    required: Boolean(p.required),
+                    type: this.formatTypeLabel(pSchema),
+                    description: p.description || '—'
+                  });
+                }
+              }
+
+              // OpenAPI 3 requestBody
+              if (!isSwagger2 && op.requestBody) {
+                const rb = op.requestBody.$ref ? this.resolveRef(raw, op.requestBody.$ref) : op.requestBody;
+                if (rb && rb.content) {
+                  const contentTypes = Object.keys(rb.content);
+                  const ct = contentTypes.includes('application/json') ? 'application/json' : contentTypes[0];
+                  const media = rb.content[ct] || {};
+                  const schema = this.derefSchema(raw, media.schema || {});
+                  requestBody = {
+                    required: Boolean(rb.required),
+                    description: rb.description || '',
+                    contentType: ct || 'application/json',
+                    schema,
+                    rows: this.flattenSchemaRows(schema),
+                    example: media.example !== undefined ? media.example : this.generateExample(schema)
+                  };
+                }
+              }
+
+              // Responses
+              const responses = [];
+              for (const [code, respObj] of Object.entries(op.responses || {})) {
+                const r = respObj && respObj.$ref ? this.resolveRef(raw, respObj.$ref) : respObj;
+                if (!r) continue;
+                let schema = null;
+                let example = null;
+                let contentType = '';
+
+                if (isSwagger2 && r.schema) {
+                  schema = this.derefSchema(raw, r.schema);
+                  example = this.generateExample(schema);
+                  contentType = (op.produces && op.produces[0]) || 'application/json';
+                } else if (r.content && typeof r.content === 'object') {
+                  const cts = Object.keys(r.content);
+                  const ct = cts.includes('application/json') ? 'application/json' : cts[0];
+                  if (ct) {
+                    contentType = ct;
+                    const media = r.content[ct] || {};
+                    schema = media.schema ? this.derefSchema(raw, media.schema) : null;
+                    example = media.example !== undefined ? media.example : (schema ? this.generateExample(schema) : null);
+                  }
+                }
+
+                responses.push({
+                  code,
+                  description: r.description || '—',
+                  contentType,
+                  schemaName: schema ? this.formatTypeLabel(schema) : '—',
+                  example
+                });
+              }
+
+              const operation = {
+                id: `${method.toUpperCase()} ${pathStr}`,
+                method: method.toUpperCase(),
+                path: pathStr,
+                summary: op.summary || op.operationId || pathStr,
+                description: op.description || '',
+                operationId: op.operationId || '',
+                deprecated: Boolean(op.deprecated),
+                parameters,
+                requestBody,
+                responses
+              };
+
+              const primaryTag = opTags[0];
+              if (!tagGroups.has(primaryTag)) {
+                tagGroups.set(primaryTag, {
+                  name: primaryTag,
+                  description: tagMeta.get(primaryTag) || '',
+                  operations: []
+                });
+              }
+              tagGroups.get(primaryTag).operations.push(operation);
+            }
+          }
+
+          // Component Schemas
+          const rawSchemas = isSwagger2 ? (raw.definitions || {}) : ((raw.components && raw.components.schemas) || {});
+          const schemas = Object.entries(rawSchemas).map(([name, def]) => {
+            const expanded = this.derefSchema(raw, def);
+            return {
+              name,
+              description: expanded.description || '',
+              rows: this.flattenSchemaRows(expanded),
+              example: this.generateExample(expanded)
+            };
+          });
+
+          return {
+            meta: {
+              title: info.title || 'API Documentation',
+              version: info.version || '1.0.0',
+              specVersion: isSwagger2 ? `Swagger ${raw.swagger}` : `OpenAPI ${raw.openapi}`,
+              description: info.description || '',
+              contact: info.contact || null,
+              license: info.license || null,
+              servers
+            },
+            securitySchemes,
+            tags: Array.from(tagGroups.values()),
+            schemas
+          };
+        }
+      };
+
+      /* =====================================================================
+       * 3. PDFMAKE CORPORATE DOCUMENT BUILDER
+       * ===================================================================*/
+      const PdfDocumentBuilder = {
+        hexToTint(hex, alpha = 0.08) {
+          const clean = (hex || '#1E3A8A').replace('#', '');
+          if (clean.length !== 6) return '#F1F5F9';
+          const r = parseInt(clean.slice(0, 2), 16);
+          const g = parseInt(clean.slice(2, 4), 16);
+          const b = parseInt(clean.slice(4, 6), 16);
+          const mix = c => Math.round(c * alpha + 255 * (1 - alpha));
+          return '#' + [mix(r), mix(g), mix(b)].map(v => v.toString(16).padStart(2, '0')).join('');
+        },
+
+        safeJsonString(obj, maxChars = 1400) {
+          try {
+            const s = JSON.stringify(obj, null, 2);
+            return s.length > maxChars ? s.slice(0, maxChars) + '\n... (truncado)' : s;
+          } catch {
+            return '';
+          }
+        },
+
+        statusColor(code) {
+          const c = String(code || '');
+          if (c.startsWith('2')) return '#15803D';
+          if (c.startsWith('3')) return '#0369A1';
+          if (c.startsWith('4')) return '#B45309';
+          if (c.startsWith('5')) return '#BE123C';
+          return '#475569';
+        },
+
+        build(spec, cfg) {
+          const primary = cfg.primaryColor || '#1E3A8A';
+          const tint = this.hexToTint(primary, 0.07);
+          const todayStr = new Date().toLocaleDateString('es-CO', { year: 'numeric', month: 'long', day: 'numeric' });
+          const activeTags = spec.tags.filter(t => cfg.selectedTags.has(t.name));
+          const totalEndpoints = activeTags.reduce((acc, t) => acc + t.operations.length, 0);
+
+          const content = [];
+
+          // ---- COVER PAGE ----
+          if (cfg.includeCover) {
+            content.push({
+              canvas: [{ type: 'rect', x: 0, y: 0, w: 515, h: 6, color: primary }],
+              margin: [0, 0, 0, 28]
+            });
+
+            if (cfg.logoDataUrl) {
+              content.push({
+                image: cfg.logoDataUrl,
+                fit: [170, 68],
+                margin: [0, 0, 0, 24]
+              });
+            }
+
+            if (cfg.companyName) {
+              content.push({
+                text: cfg.companyName.toUpperCase(),
+                fontSize: 10,
+                bold: true,
+                color: primary,
+                characterSpacing: 1.5,
+                margin: [0, 0, 0, 8]
+              });
+            }
+
+            content.push({
+              text: spec.meta.title,
+              fontSize: 28,
+              bold: true,
+              color: '#0F172A',
+              margin: [0, 0, 0, 10]
+            });
+
+            const pills = [
+              { text: `Versión ${spec.meta.version}`, style: 'coverBadge', fillColor: tint, color: primary },
+              { text: spec.meta.specVersion, style: 'coverBadge', fillColor: '#F1F5F9', color: '#334155' }
+            ];
+            if (cfg.classification) {
+              pills.push({ text: cfg.classification, style: 'coverBadge', fillColor: '#FEF2F2', color: '#B91C1C' });
+            }
+
+            content.push({
+              table: {
+                widths: pills.map(() => 'auto'),
+                body: [pills]
+              },
+              layout: {
+                hLineWidth: () => 0,
+                vLineWidth: () => 0,
+                paddingLeft: () => 8,
+                paddingRight: () => 8,
+                paddingTop: () => 4,
+                paddingBottom: () => 4
+              },
+              margin: [0, 0, 0, 22]
+            });
+
+            if (spec.meta.description) {
+              content.push({
+                text: spec.meta.description,
+                fontSize: 11,
+                color: '#475569',
+                lineHeight: 1.45,
+                margin: [0, 0, 0, 32]
+              });
+            }
+
+            // Cover Metadata Table
+            const metaRows = [
+              [{ text: 'Fecha de emisión', style: 'metaKey' }, { text: todayStr, style: 'metaVal' }],
+              [{ text: 'Cobertura incluida', style: 'metaKey' }, { text: `${totalEndpoints} endpoints en ${activeTags.length} módulos · ${spec.schemas.length} modelos`, style: 'metaVal' }]
+            ];
+            if (spec.meta.servers.length) {
+              metaRows.push([{ text: 'Servidor principal', style: 'metaKey' }, { text: spec.meta.servers[0].url, style: 'metaValMono' }]);
+            }
+            if (spec.meta.contact && (spec.meta.contact.name || spec.meta.contact.email)) {
+              const cText = [spec.meta.contact.name, spec.meta.contact.email].filter(Boolean).join(' · ');
+              metaRows.push([{ text: 'Contacto técnico', style: 'metaKey' }, { text: cText, style: 'metaVal' }]);
+            }
+            if (spec.meta.license && spec.meta.license.name) {
+              metaRows.push([{ text: 'Licencia', style: 'metaKey' }, { text: spec.meta.license.name, style: 'metaVal' }]);
+            }
+
+            content.push({
+              table: {
+                widths: [140, '*'],
+                body: metaRows
+              },
+              layout: {
+                fillColor: () => '#F8FAFC',
+                hLineColor: () => '#E2E8F0',
+                vLineWidth: () => 0,
+                paddingLeft: () => 10,
+                paddingRight: () => 10,
+                paddingTop: () => 7,
+                paddingBottom: () => 7
+              },
+              margin: [0, 10, 0, 0],
+              pageBreak: 'after'
+            });
+          }
+
+          // ---- TABLE OF CONTENTS ----
+          if (cfg.includeToc) {
+            content.push({
+              toc: {
+                title: { text: 'Tabla de Contenido', style: 'sectionTitle', margin: [0, 0, 0, 14] },
+                numberStyle: { bold: true, color: primary }
+              },
+              pageBreak: 'after'
+            });
+          }
+
+          // ---- SERVERS & SECURITY OVERVIEW ----
+          if ((cfg.includeServers && spec.meta.servers.length) || (cfg.includeSecurity && spec.securitySchemes.length)) {
+            content.push({
+              text: '1. Información General y Entornos',
+              style: 'sectionTitle',
+              tocItem: true,
+              tocStyle: { bold: true, fontSize: 10, color: '#0F172A' },
+              tocMargin: [0, 6, 0, 2]
+            });
+
+            if (cfg.includeServers && spec.meta.servers.length) {
+              content.push({ text: 'Servidores Base', style: 'subSectionTitle' });
+              content.push({
+                table: {
+                  headerRows: 1,
+                  widths: ['*', 160],
+                  body: [
+                    [{ text: 'URL Base', style: 'th' }, { text: 'Descripción', style: 'th' }],
+                    ...spec.meta.servers.map(s => [
+                      { text: s.url || '—', style: 'tdMono' },
+                      { text: s.description || '—', style: 'td' }
+                    ])
+                  ]
+                },
+                layout: 'corporateTable',
+                margin: [0, 4, 0, 14]
+              });
+            }
+
+            if (cfg.includeSecurity && spec.securitySchemes.length) {
+              content.push({ text: 'Esquemas de Autenticación y Seguridad', style: 'subSectionTitle' });
+              content.push({
+                table: {
+                  headerRows: 1,
+                  widths: [110, 80, 110, '*'],
+                  body: [
+                    [
+                      { text: 'Esquema', style: 'th' },
+                      { text: 'Tipo', style: 'th' },
+                      { text: 'Detalle', style: 'th' },
+                      { text: 'Descripción', style: 'th' }
+                    ],
+                    ...spec.securitySchemes.map(sc => [
+                      { text: sc.name, style: 'tdBold' },
+                      { text: sc.type, style: 'tdMono' },
+                      { text: sc.details, style: 'tdMono' },
+                      { text: sc.description, style: 'td' }
+                    ])
+                  ]
+                },
+                layout: 'corporateTable',
+                margin: [0, 4, 0, 16]
+              });
+            }
+          }
+
+          // ---- ENDPOINTS BY TAG ----
+          const secStartNum = ((cfg.includeServers && spec.meta.servers.length) || (cfg.includeSecurity && spec.securitySchemes.length)) ? 2 : 1;
+
+          activeTags.forEach((tag, tagIdx) => {
+            const sectionNum = secStartNum + tagIdx;
+            content.push({
+              text: `${sectionNum}. ${tag.name}`,
+              style: 'sectionTitle',
+              tocItem: true,
+              tocStyle: { bold: true, fontSize: 10, color: '#0F172A' },
+              tocMargin: [0, 8, 0, 2],
+              margin: [0, tagIdx === 0 ? 4 : 16, 0, 4]
+            });
+
+            if (tag.description) {
+              content.push({
+                text: tag.description,
+                fontSize: 9.5,
+                color: '#475569',
+                margin: [0, 0, 0, 10]
+              });
+            }
+
+            tag.operations.forEach((op, opIdx) => {
+              const mCol = METHOD_COLORS[op.method] || METHOD_COLORS.GET;
+              const opBlock = [];
+
+              // Endpoint Header Strip
+              opBlock.push({
+                table: {
+                  widths: [54, '*'],
+                  body: [[
+                    {
+                      text: op.method,
+                      bold: true,
+                      fontSize: 8.5,
+                      color: mCol.text,
+                      fillColor: mCol.bg,
+                      alignment: 'center',
+                      margin: [0, 2, 0, 2]
+                    },
+                    {
+                      stack: [
+                        {
+                          text: op.path + (op.deprecated ? '  [DEPRECADO]' : ''),
+                          fontSize: 10,
+                          bold: true,
+                          color: op.deprecated ? '#94A3B8' : '#0F172A'
+                        },
+                        {
+                          text: op.summary,
+                          fontSize: 8.5,
+                          color: '#475569',
+                          margin: [0, 2, 0, 0]
+                        }
+                      ],
+                      fillColor: '#F8FAFC',
+                      margin: [4, 0, 0, 0]
+                    }
+                  ]]
+                },
+                layout: {
+                  hLineColor: () => '#CBD5E1',
+                  vLineColor: () => '#CBD5E1',
+                  paddingLeft: () => 6,
+                  paddingRight: () => 6,
+                  paddingTop: () => 5,
+                  paddingBottom: () => 5
+                },
+                margin: [0, opIdx === 0 ? 2 : 12, 0, 6]
+              });
+
+              if (op.description && op.description !== op.summary) {
+                opBlock.push({
+                  text: op.description,
+                  fontSize: 9,
+                  color: '#334155',
+                  margin: [0, 0, 0, 6]
+                });
+              }
+
+              // Parameters Table
+              if (op.parameters.length) {
+                opBlock.push({ text: 'Parámetros', style: 'miniLabel' });
+                opBlock.push({
+                  table: {
+                    headerRows: 1,
+                    widths: [105, 52, 85, 48, '*'],
+                    body: [
+                      [
+                        { text: 'Nombre', style: 'th' },
+                        { text: 'Ubicación', style: 'th' },
+                        { text: 'Tipo', style: 'th' },
+                        { text: 'Req.', style: 'th' },
+                        { text: 'Descripción', style: 'th' }
+                      ],
+                      ...op.parameters.map(p => [
+                        { text: p.name, style: 'tdMonoBold' },
+                        { text: p.in, style: 'td' },
+                        { text: p.type, style: 'tdMono' },
+                        { text: p.required ? 'Sí' : 'No', style: p.required ? 'tdReq' : 'td' },
+                        { text: p.description, style: 'td' }
+                      ])
+                    ]
+                  },
+                  layout: 'corporateTable',
+                  margin: [0, 2, 0, 8]
+                });
+              }
+
+              // Request Body
+              if (op.requestBody) {
+                opBlock.push({
+                  text: `Cuerpo de solicitud (${op.requestBody.contentType})${op.requestBody.required ? ' — Requerido' : ''}`,
+                  style: 'miniLabel'
+                });
+
+                if ((cfg.schemaStyle === 'table' || cfg.schemaStyle === 'both') && op.requestBody.rows.length) {
+                  opBlock.push({
+                    table: {
+                      headerRows: 1,
+                      widths: [125, 95, 45, '*'],
+                      body: [
+                        [
+                          { text: 'Campo', style: 'th' },
+                          { text: 'Tipo', style: 'th' },
+                          { text: 'Req.', style: 'th' },
+                          { text: 'Descripción', style: 'th' }
+                        ],
+                        ...op.requestBody.rows.map(r => [
+                          { text: r.name, style: 'tdMonoBold' },
+                          { text: r.type, style: 'tdMono' },
+                          { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
+                          { text: r.description, style: 'td' }
+                        ])
+                      ]
+                    },
+                    layout: 'corporateTable',
+                    margin: [0, 2, 0, 6]
+                  });
+                }
+
+                if (cfg.includeExamples && (cfg.schemaStyle === 'json' || cfg.schemaStyle === 'both') && op.requestBody.example !== null) {
+                  opBlock.push({
+                    table: {
+                      widths: ['*'],
+                      body: [[{ text: this.safeJsonString(op.requestBody.example), style: 'codeBlock' }]]
+                    },
+                    layout: 'codeBox',
+                    margin: [0, 2, 0, 8]
+                  });
+                }
+              }
+
+              // Responses
+              if (op.responses.length) {
+                opBlock.push({ text: 'Respuestas', style: 'miniLabel' });
+                opBlock.push({
+                  table: {
+                    headerRows: 1,
+                    widths: [46, 110, '*'],
+                    body: [
+                      [
+                        { text: 'Código', style: 'th' },
+                        { text: 'Esquema', style: 'th' },
+                        { text: 'Descripción', style: 'th' }
+                      ],
+                      ...op.responses.map(r => [
+                        { text: String(r.code), bold: true, fontSize: 8.5, color: this.statusColor(r.code) },
+                        { text: r.schemaName, style: 'tdMono' },
+                        { text: r.description, style: 'td' }
+                      ])
+                    ]
+                  },
+                  layout: 'corporateTable',
+                  margin: [0, 2, 0, 6]
+                });
+
+                if (cfg.includeExamples) {
+                  const firstSuccess = op.responses.find(r => String(r.code).startsWith('2') && r.example !== null);
+                  if (firstSuccess) {
+                    opBlock.push({
+                      text: `Ejemplo de respuesta (${firstSuccess.code})`,
+                      fontSize: 8,
+                      italics: true,
+                      color: '#64748B',
+                      margin: [0, 2, 0, 2]
+                    });
+                    opBlock.push({
+                      table: {
+                        widths: ['*'],
+                        body: [[{ text: this.safeJsonString(firstSuccess.example), style: 'codeBlock' }]]
+                      },
+                      layout: 'codeBox',
+                      margin: [0, 0, 0, 8]
+                    });
+                  }
+                }
+              }
+
+              content.push({ stack: opBlock, unbreakable: false });
+            });
+          });
+
+          // ---- SCHEMAS APPENDIX ----
+          if (cfg.includeSchemas && spec.schemas.length) {
+            const appendixNum = secStartNum + activeTags.length;
+            content.push({
+              text: `${appendixNum}. Apéndice: Modelos de Datos (Schemas)`,
+              style: 'sectionTitle',
+              tocItem: true,
+              tocStyle: { bold: true, fontSize: 10, color: '#0F172A' },
+              tocMargin: [0, 8, 0, 2],
+              pageBreak: 'before'
+            });
+
+            spec.schemas.forEach(sc => {
+              content.push({
+                text: sc.name,
+                style: 'subSectionTitle',
+                margin: [0, 10, 0, 2]
+              });
+              if (sc.description) {
+                content.push({ text: sc.description, fontSize: 8.5, color: '#475569', margin: [0, 0, 0, 4] });
+              }
+              if (sc.rows.length) {
+                content.push({
+                  table: {
+                    headerRows: 1,
+                    widths: [130, 95, 45, '*'],
+                    body: [
+                      [
+                        { text: 'Propiedad', style: 'th' },
+                        { text: 'Tipo', style: 'th' },
+                        { text: 'Req.', style: 'th' },
+                        { text: 'Descripción', style: 'th' }
+                      ],
+                      ...sc.rows.map(r => [
+                        { text: r.name, style: 'tdMonoBold' },
+                        { text: r.type, style: 'tdMono' },
+                        { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
+                        { text: r.description, style: 'td' }
+                      ])
+                    ]
+                  },
+                  layout: 'corporateTable',
+                  margin: [0, 2, 0, 8]
+                });
+              }
+            });
+          }
+
+          // Custom pdfmake table layouts
+          const tableLayouts = {
+            corporateTable: {
+              hLineWidth: (i, node) => (i === 0 || i === 1 || i === node.table.body.length ? 0.8 : 0.4),
+              vLineWidth: () => 0,
+              hLineColor: (i) => (i === 1 ? primary : '#E2E8F0'),
+              fillColor: (rowIndex) => (rowIndex === 0 ? tint : (rowIndex % 2 === 0 ? '#F8FAFC' : null)),
+              paddingLeft: () => 6,
+              paddingRight: () => 6,
+              paddingTop: () => 4.5,
+              paddingBottom: () => 4.5
+            },
+            codeBox: {
+              hLineWidth: () => 0.5,
+              vLineWidth: () => 0.5,
+              hLineColor: () => '#E2E8F0',
+              vLineColor: () => '#E2E8F0',
+              fillColor: () => '#F8FAFC',
+              paddingLeft: () => 8,
+              paddingRight: () => 8,
+              paddingTop: () => 6,
+              paddingBottom: () => 6
+            }
+          };
+
+          return {
+            info: {
+              title: `${spec.meta.title} v${spec.meta.version}`,
+              author: cfg.companyName || 'Spec2PDF Studio',
+              subject: 'Documentación Técnica de API',
+              creator: 'Spec2PDF Studio (pdfmake)'
+            },
+            pageSize: cfg.pageSize || 'A4',
+            pageMargins: [40, 58, 40, 52],
+            header: (currentPage) => {
+              if (cfg.includeCover && currentPage === 1) return null;
+              return {
+                margin: [40, 20, 40, 0],
+                stack: [
+                  {
+                    columns: [
+                      { text: `${spec.meta.title}  (v${spec.meta.version})`, fontSize: 8, bold: true, color: '#475569' },
+                      {
+                        text: [cfg.companyName, cfg.classification].filter(Boolean).join('  ·  '),
+                        fontSize: 8,
+                        color: primary,
+                        alignment: 'right',
+                        bold: true
+                      }
+                    ]
+                  },
+                  {
+                    canvas: [{ type: 'line', x1: 0, y1: 5, x2: 515, y2: 5, lineWidth: 0.6, lineColor: '#CBD5E1' }]
+                  }
+                ]
+              };
+            },
+            footer: (currentPage, pageCount) => {
+              if (cfg.includeCover && currentPage === 1) return null;
+              return {
+                margin: [40, 12, 40, 0],
+                stack: [
+                  {
+                    canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.5, lineColor: '#E2E8F0' }]
+                  },
+                  {
+                    margin: [0, 6, 0, 0],
+                    columns: [
+                      { text: cfg.footerText || '', fontSize: 7.5, color: '#64748B', width: '*' },
+                      { text: `Página ${currentPage} de ${pageCount}`, fontSize: 7.5, bold: true, color: '#475569', alignment: 'right', width: 'auto' }
+                    ]
+                  }
+                ]
+              };
+            },
+            content,
+            defaultStyle: {
+              fontSize: 9,
+              color: '#1E293B'
+            },
+            styles: {
+              coverBadge: { fontSize: 8.5, bold: true },
+              metaKey: { fontSize: 8.5, bold: true, color: '#475569' },
+              metaVal: { fontSize: 8.5, color: '#0F172A' },
+              metaValMono: { fontSize: 8.5, color: primary, bold: true },
+              sectionTitle: { fontSize: 15, bold: true, color: primary, margin: [0, 6, 0, 6] },
+              subSectionTitle: { fontSize: 11, bold: true, color: '#0F172A', margin: [0, 8, 0, 4] },
+              miniLabel: { fontSize: 8.5, bold: true, color: '#334155', margin: [0, 4, 0, 2] },
+              th: { fontSize: 8, bold: true, color: '#0F172A' },
+              td: { fontSize: 8, color: '#334155' },
+              tdBold: { fontSize: 8, bold: true, color: '#0F172A' },
+              tdMono: { fontSize: 7.8, color: '#334155' },
+              tdMonoBold: { fontSize: 7.8, bold: true, color: '#0F172A' },
+              tdReq: { fontSize: 8, bold: true, color: '#BE123C' },
+              codeBlock: { fontSize: 7.5, color: '#1E293B', lineHeight: 1.25 }
+            },
+            tableLayouts
+          };
+        }
+      };
+
+      /* =====================================================================
+       * 4. APPLICATION STATE & UI CONTROLLER
+       * ===================================================================*/
+      const state = {
+        spec: null,
+        activeTab: 'inspector',
+        searchQuery: '',
+        lastPdfBlobUrl: null,
+        config: {
+          logoDataUrl: null,
+          companyName: 'Acme Financial Tech',
+          classification: 'CONFIDENCIAL',
+          footerText: 'Documentación Técnica Oficial — Prohibida su distribución no autorizada',
+          primaryColor: '#1E3A8A',
+          pageSize: 'A4',
+          schemaStyle: 'both',
+          includeCover: true,
+          includeToc: true,
+          includeServers: true,
+          includeSecurity: true,
+          includeExamples: true,
+          includeSchemas: true,
+          useProxy: false,
+          proxyEndpoint: '/api/proxy?url=',
+          proxyInsecure: false,
+          selectedTags: new Set()
+        }
+      };
+
+      const el = id => document.getElementById(id);
+
+      function showToast(message, type = 'info') {
+        const container = el('toast-container');
+        const colors = {
+          success: 'bg-emerald-600 text-white',
+          error: 'bg-rose-600 text-white',
+          info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+        };
+        const toast = document.createElement('div');
+        toast.className = `pointer-events-auto px-3.5 py-2.5 rounded-lg shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-200 ${colors[type] || colors.info}`;
+        toast.textContent = message;
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(6px)';
+          setTimeout(() => toast.remove(), 220);
+        }, 3200);
+      }
+
+      function applyTheme(mode) {
+        const html = document.documentElement;
+        if (mode === 'dark') {
+          html.classList.add('dark');
+          html.classList.remove('light');
+        } else {
+          html.classList.add('light');
+          html.classList.remove('dark');
+        }
+        try {
+          localStorage.setItem('spec2pdf_theme', mode);
+        } catch {
+          // Ignore storage restrictions
+        }
+      }
+
+      function initTheme() {
+        let saved = null;
+        try {
+          saved = localStorage.getItem('spec2pdf_theme');
+        } catch {
+          saved = null;
+        }
+        if (saved === 'dark' || saved === 'light') {
+          applyTheme(saved);
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+          applyTheme('dark');
+        } else {
+          applyTheme('light');
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function loadNormalizedSpec(spec, sourceLabel) {
+        state.spec = spec;
+        state.config.selectedTags = new Set(spec.tags.map(t => t.name));
+        renderAll();
+        showToast(`Cargado: ${spec.meta.title} (${sourceLabel})`, 'success');
+        if (state.activeTab === 'preview') {
+          generatePdfPreview();
+        }
+      }
+
+      function renderTagFilters() {
+        const container = el('tag-filter-list');
+        if (!state.spec || !state.spec.tags.length) {
+          container.innerHTML = '<span class="text-[11px] text-slate-400">Sin módulos detectados</span>';
+          return;
+        }
+        container.innerHTML = state.spec.tags.map(tag => {
+          const active = state.config.selectedTags.has(tag.name);
+          const cls = active
+            ? 'bg-blue-600 text-white border-blue-600'
+            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700';
+          return `
+            <button type="button" data-tag="${escapeHtml(tag.name)}"
+              class="tag-chip px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors ${cls}">
+              ${escapeHtml(tag.name)} <span class="opacity-75">(${tag.operations.length})</span>
+            </button>
+          `;
+        }).join('');
+
+        container.querySelectorAll('.tag-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const tagName = btn.getAttribute('data-tag');
+            if (state.config.selectedTags.has(tagName)) {
+              state.config.selectedTags.delete(tagName);
+            } else {
+              state.config.selectedTags.add(tagName);
+            }
+            renderAll();
+          });
+        });
+      }
+
+      function renderInspector() {
+        const spec = state.spec;
+        if (!spec) return;
+
+        const activeTags = spec.tags.filter(t => state.config.selectedTags.has(t.name));
+        const activeOps = activeTags.flatMap(t => t.operations);
+
+        el('header-spec-meta').textContent = `${spec.meta.title} · v${spec.meta.version} · ${activeOps.length} endpoints`;
+        el('spec-title').textContent = spec.meta.title;
+        el('spec-version').textContent = `v${spec.meta.version}`;
+        el('spec-format').textContent = spec.meta.specVersion;
+        el('spec-description').textContent = spec.meta.description || 'Sin descripción registrada en la especificación.';
+
+        el('stat-endpoints').textContent = String(activeOps.length);
+        el('stat-tags').textContent = `${activeTags.length}/${spec.tags.length}`;
+        el('stat-schemas').textContent = String(spec.schemas.length);
+        el('stat-security').textContent = String(spec.securitySchemes.length);
+
+        // Method counts
+        const methodCounts = {};
+        activeOps.forEach(op => {
+          methodCounts[op.method] = (methodCounts[op.method] || 0) + 1;
+        });
+        el('method-summary-pills').innerHTML = Object.entries(methodCounts).map(([m, count]) => {
+          const style = METHOD_COLORS[m] || METHOD_COLORS.GET;
+          return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-semibold ${style.badgeClass}">${m} <span>${count}</span></span>`;
+        }).join('');
+
+        // Endpoints list
+        const query = state.searchQuery.trim().toLowerCase();
+        const container = el('endpoints-container');
+
+        if (!activeTags.length) {
+          container.innerHTML = `
+            <div class="text-center py-10 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+              <p class="text-xs text-slate-500 dark:text-slate-400">Selecciona al menos un módulo (Tag) para incluirlo en el PDF.</p>
+            </div>
+          `;
+          return;
+        }
+
+        const htmlBlocks = [];
+        for (const tag of activeTags) {
+          const filteredOps = tag.operations.filter(op => {
+            if (!query) return true;
+            return op.path.toLowerCase().includes(query)
+              || op.summary.toLowerCase().includes(query)
+              || op.method.toLowerCase().includes(query);
+          });
+          if (!filteredOps.length) continue;
+
+          const opsHtml = filteredOps.map(op => {
+            const mStyle = METHOD_COLORS[op.method] || METHOD_COLORS.GET;
+            const paramCount = op.parameters.length;
+            const respCodes = op.responses.map(r => r.code).join(', ');
+            return `
+              <details class="group border-b last:border-b-0 border-slate-100 dark:border-slate-800/80">
+                <summary class="flex items-center gap-2.5 px-3.5 py-2.5 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50 list-none select-none">
+                  <span class="method-badge px-2 py-0.5 rounded ${mStyle.badgeClass}">${op.method}</span>
+                  <span class="font-mono text-xs font-medium text-slate-800 dark:text-slate-200 truncate ${op.deprecated ? 'line-through opacity-60' : ''}">${escapeHtml(op.path)}</span>
+                  <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 truncate ml-auto">${escapeHtml(op.summary)}</span>
+                </summary>
+                <div class="px-4 pb-3 pt-1 bg-slate-50/50 dark:bg-slate-950/40 text-xs space-y-2">
+                  ${op.description ? `<p class="text-slate-600 dark:text-slate-400">${escapeHtml(op.description)}</p>` : ''}
+                  <div class="flex flex-wrap gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span><strong>Parámetros:</strong> ${paramCount}</span>
+                    <span><strong>Body:</strong> ${op.requestBody ? escapeHtml(op.requestBody.contentType) : 'Ninguno'}</span>
+                    <span><strong>Respuestas:</strong> ${escapeHtml(respCodes || '—')}</span>
+                  </div>
+                </div>
+              </details>
+            `;
+          }).join('');
+
+          htmlBlocks.push(`
+            <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div class="px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <h3 class="text-xs font-bold text-slate-800 dark:text-slate-100">${escapeHtml(tag.name)}</h3>
+                  ${tag.description ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(tag.description)}</p>` : ''}
+                </div>
+                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 shrink-0">${filteredOps.length} ops</span>
+              </div>
+              <div>${opsHtml}</div>
+            </div>
+          `);
+        }
+
+        container.innerHTML = htmlBlocks.length ? htmlBlocks.join('') : `
+          <div class="text-center py-10 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+            <p class="text-xs text-slate-500 dark:text-slate-400">No se encontraron endpoints que coincidan con "${escapeHtml(state.searchQuery)}".</p>
+          </div>
+        `;
+      }
+
+      function renderAll() {
+        renderTagFilters();
+        renderInspector();
+      }
+
+      function switchTab(tab) {
+        state.activeTab = tab;
+        const tabInspector = el('tab-inspector');
+        const tabPreview = el('tab-pdf-preview');
+        const panelInspector = el('panel-inspector');
+        const panelPreview = el('panel-pdf-preview');
+        const searchWrap = el('inspector-search-wrap');
+        const refreshBtn = el('btn-refresh-preview');
+
+        const activeCls = ['bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-sm', 'font-semibold'];
+        const idleCls = ['text-slate-600', 'dark:text-slate-300', 'font-medium'];
+
+        if (tab === 'inspector') {
+          tabInspector.classList.add(...activeCls);
+          tabInspector.classList.remove(...idleCls);
+          tabPreview.classList.remove(...activeCls);
+          tabPreview.classList.add(...idleCls);
+          panelInspector.classList.remove('hidden');
+          panelPreview.classList.add('hidden');
+          panelPreview.classList.remove('flex');
+          searchWrap.classList.remove('hidden');
+          refreshBtn.classList.add('hidden');
+        } else {
+          tabPreview.classList.add(...activeCls);
+          tabPreview.classList.remove(...idleCls);
+          tabInspector.classList.remove(...activeCls);
+          tabInspector.classList.add(...idleCls);
+          panelInspector.classList.add('hidden');
+          panelPreview.classList.remove('hidden');
+          panelPreview.classList.add('flex');
+          searchWrap.classList.add('hidden');
+          refreshBtn.classList.remove('hidden');
+          generatePdfPreview();
+        }
+      }
+
+      function ensurePdfMakeReady() {
+        if (typeof pdfMake === 'undefined' || !pdfMake.createPdf) {
+          showToast('El motor pdfmake aún se está cargando. Intenta en un segundo.', 'error');
+          return false;
+        }
+        if (!state.spec) {
+          showToast('Carga primero una especificación Swagger/OpenAPI.', 'error');
+          return false;
+        }
+        if (state.config.selectedTags.size === 0) {
+          showToast('Selecciona al menos un módulo (Tag) para generar el PDF.', 'error');
+          return false;
+        }
+        return true;
+      }
+
+      function buildSafeFilename() {
+        const slug = (state.spec.meta.title || 'api-docs')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '');
+        const ver = (state.spec.meta.version || '1.0').replace(/[^a-zA-Z0-9._-]+/g, '');
+        return `${slug}-v${ver}.pdf`;
+      }
+
+      function generatePdfPreview() {
+        if (!ensurePdfMakeReady()) return;
+        const loading = el('pdf-loading-state');
+        const frameWrap = el('pdf-frame-wrap');
+        const iframe = el('pdf-preview-iframe');
+
+        loading.classList.remove('hidden');
+        frameWrap.classList.add('hidden');
+
+        setTimeout(() => {
+          try {
+            const docDef = PdfDocumentBuilder.build(state.spec, state.config);
+            const pdfDoc = pdfMake.createPdf(docDef, docDef.tableLayouts);
+            pdfDoc.getBlob(blob => {
+              if (state.lastPdfBlobUrl) URL.revokeObjectURL(state.lastPdfBlobUrl);
+              state.lastPdfBlobUrl = URL.createObjectURL(blob);
+              iframe.src = state.lastPdfBlobUrl;
+              loading.classList.add('hidden');
+              frameWrap.classList.remove('hidden');
+            });
+          } catch (err) {
+            loading.classList.add('hidden');
+            frameWrap.classList.remove('hidden');
+            showToast(`Error generando vista previa: ${err.message}`, 'error');
+          }
+        }, 40);
+      }
+
+      function downloadCorporatePdf() {
+        if (!ensurePdfMakeReady()) return;
+        try {
+          const docDef = PdfDocumentBuilder.build(state.spec, state.config);
+          const filename = buildSafeFilename();
+          pdfMake.createPdf(docDef, docDef.tableLayouts).download(filename);
+          showToast(`Descargando ${filename}`, 'success');
+        } catch (err) {
+          showToast(`Error al generar PDF: ${err.message}`, 'error');
+        }
+      }
+
+      function openPdfInNewTab() {
+        if (!ensurePdfMakeReady()) return;
+        try {
+          const docDef = PdfDocumentBuilder.build(state.spec, state.config);
+          pdfMake.createPdf(docDef, docDef.tableLayouts).open();
+        } catch (err) {
+          showToast(`Error al abrir PDF: ${err.message}`, 'error');
+        }
+      }
+
+      function switchSourceTab(mode) {
+        const tabs = { url: el('src-tab-url'), file: el('src-tab-file'), text: el('src-tab-text') };
+        const panels = { url: el('src-panel-url'), file: el('src-panel-file'), text: el('src-panel-text') };
+        const activeCls = ['bg-white', 'dark:bg-slate-700', 'text-slate-900', 'dark:text-white', 'shadow-xs', 'font-semibold'];
+        const idleCls = ['text-slate-600', 'dark:text-slate-300', 'font-medium'];
+        Object.keys(tabs).forEach(k => {
+          const isAct = k === mode;
+          tabs[k].classList.toggle('bg-white', isAct);
+          tabs[k].classList.toggle('dark:bg-slate-700', isAct);
+          tabs[k].classList.toggle('text-slate-900', isAct);
+          tabs[k].classList.toggle('dark:text-white', isAct);
+          tabs[k].classList.toggle('shadow-xs', isAct);
+          tabs[k].classList.toggle('font-semibold', isAct);
+          tabs[k].classList.toggle('text-slate-600', !isAct);
+          tabs[k].classList.toggle('dark:text-slate-300', !isAct);
+          tabs[k].classList.toggle('font-medium', !isAct);
+          panels[k].classList.toggle('hidden', !isAct);
+        });
+      }
+
+      async function fetchSpecFromUrl(urlStr) {
+        const cleanUrl = (urlStr || '').trim();
+        if (!cleanUrl) {
+          showToast('Ingresa una URL válida de swagger.json o openapi.yaml.', 'error');
+          return;
+        }
+        const useProxy = Boolean(state.config.useProxy);
+        if (!useProxy && !cleanUrl.startsWith('https://')) {
+          showToast('Para carga directa usa HTTPS, o activa el proxy local.', 'error');
+          return;
+        }
+        if (useProxy && !/^https?:\/\//i.test(cleanUrl)) {
+          showToast('La URL debe comenzar con http:// o https://', 'error');
+          return;
+        }
+
+        const btn = el('btn-load-url');
+        btn.disabled = true;
+        btn.textContent = 'Cargando...';
+        try {
+          let targetFetchUrl = cleanUrl;
+          if (useProxy) {
+            const base = (state.config.proxyEndpoint || '/api/proxy?url=').trim();
+            const insecureParam = state.config.proxyInsecure ? '&insecure=1' : '';
+            targetFetchUrl = `${base}${encodeURIComponent(cleanUrl)}${insecureParam}`;
+          }
+          const res = await fetch(targetFetchUrl);
+          if (!res.ok) {
+            const errTxt = await res.text().catch(() => '');
+            throw new Error(`HTTP ${res.status}${errTxt ? ' — ' + errTxt.slice(0, 80) : ''}`);
+          }
+          const text = await res.text();
+          const parsed = SpecParser.parseRawText(text);
+          loadNormalizedSpec(parsed, useProxy ? 'URL vía Proxy' : 'URL');
+        } catch (err) {
+          const hint = useProxy
+            ? 'Verifica que node server.mjs esté corriendo en tu equipo.'
+            : 'Activa "Usar proxy local" con node server.mjs o pega el JSON en la pestaña "Pegar JSON".';
+          showToast(`No se pudo cargar (${err.message}). ${hint}`, 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Cargar';
+        }
+      }
+
+      function handleSpecFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = SpecParser.parseRawText(reader.result);
+            loadNormalizedSpec(parsed, file.name);
+          } catch (err) {
+            showToast(`Archivo inválido: ${err.message}`, 'error');
+          }
+        };
+        reader.onerror = () => showToast('No se pudo leer el archivo seleccionado.', 'error');
+        reader.readAsText(file);
+      }
+
+      function handleLogoFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            // Rasterize to PNG via offscreen canvas so SVG/WebP/PNG/JPG all work seamlessly in pdfmake
+            const maxW = 480;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const pngDataUrl = canvas.toDataURL('image/png');
+
+            state.config.logoDataUrl = pngDataUrl;
+            el('logo-preview-img').src = pngDataUrl;
+            el('logo-preview-img').classList.remove('hidden');
+            el('logo-placeholder-icon').classList.add('hidden');
+            el('btn-remove-logo').classList.remove('hidden');
+            showToast('Logo corporativo cargado.', 'success');
+          };
+          img.onerror = () => showToast('Formato de imagen no compatible.', 'error');
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function updateColorSelection(hex) {
+        const normalized = hex.toUpperCase();
+        state.config.primaryColor = normalized;
+        el('input-primary-color').value = normalized;
+        el('label-primary-hex').textContent = normalized;
+        document.querySelectorAll('.color-preset').forEach(btn => {
+          const isMatch = btn.getAttribute('data-color').toUpperCase() === normalized;
+          btn.classList.toggle('ring-2', isMatch);
+          btn.classList.toggle('ring-offset-2', isMatch);
+          btn.classList.toggle('ring-blue-500', isMatch);
+          btn.classList.toggle('dark:ring-offset-slate-900', isMatch);
+        });
+      }
+
+      /* =====================================================================
+       * 5. EVENT BINDINGS & INITIALIZATION
+       * ===================================================================*/
+      function bindEvents() {
+        // Theme toggle
+        el('btn-theme-toggle').addEventListener('click', () => {
+          const isDark = document.documentElement.classList.contains('dark');
+          applyTheme(isDark ? 'light' : 'dark');
+        });
+
+        // Header & Preview actions
+        el('btn-download-pdf').addEventListener('click', downloadCorporatePdf);
+        el('btn-download-pdf-secondary').addEventListener('click', downloadCorporatePdf);
+        el('btn-open-pdf-tab').addEventListener('click', openPdfInNewTab);
+        el('btn-preview-top').addEventListener('click', () => switchTab('preview'));
+        el('btn-refresh-preview').addEventListener('click', generatePdfPreview);
+
+        // Tabs
+        el('tab-inspector').addEventListener('click', () => switchTab('inspector'));
+        el('tab-pdf-preview').addEventListener('click', () => switchTab('preview'));
+
+        // Source Mode Tabs
+        el('src-tab-url').addEventListener('click', () => switchSourceTab('url'));
+        el('src-tab-file').addEventListener('click', () => switchSourceTab('file'));
+        el('src-tab-text').addEventListener('click', () => {
+          switchSourceTab('text');
+          el('textarea-inline-spec').focus();
+        });
+
+        // Proxy controls
+        el('chk-use-proxy').addEventListener('change', e => {
+          state.config.useProxy = e.target.checked;
+          el('proxy-config-box').classList.toggle('hidden', !e.target.checked);
+          const badge = el('badge-proxy-status');
+          badge.textContent = e.target.checked ? 'Proxy activo' : 'Directo';
+          badge.classList.toggle('bg-blue-100', e.target.checked);
+          badge.classList.toggle('text-blue-700', e.target.checked);
+          badge.classList.toggle('dark:bg-blue-950/80', e.target.checked);
+          badge.classList.toggle('dark:text-blue-300', e.target.checked);
+        });
+        el('input-proxy-endpoint').addEventListener('input', e => {
+          state.config.proxyEndpoint = e.target.value;
+        });
+        el('chk-proxy-insecure').addEventListener('change', e => {
+          state.config.proxyInsecure = e.target.checked;
+        });
+
+        // Inline Text Paste Actions
+        el('btn-inline-apply').addEventListener('click', () => {
+          try {
+            const parsed = SpecParser.parseRawText(el('textarea-inline-spec').value);
+            loadNormalizedSpec(parsed, 'Texto pegado');
+          } catch (err) {
+            showToast(`Error al parsear: ${err.message}`, 'error');
+          }
+        });
+        el('btn-inline-format').addEventListener('click', () => {
+          const ta = el('textarea-inline-spec');
+          const raw = ta.value.trim();
+          if (!raw) return;
+          try {
+            ta.value = JSON.stringify(JSON.parse(raw), null, 2);
+            showToast('JSON formateado.', 'info');
+          } catch {
+            showToast('Solo se puede formatear automáticamente si es JSON válido.', 'error');
+          }
+        });
+        el('btn-inline-clear').addEventListener('click', () => {
+          el('textarea-inline-spec').value = '';
+          el('textarea-inline-spec').focus();
+        });
+
+        // URL Loader
+        el('form-url-load').addEventListener('submit', e => {
+          e.preventDefault();
+          fetchSpecFromUrl(el('input-spec-url').value);
+        });
+
+        // Sample buttons
+        el('btn-sample-corp').addEventListener('click', () => {
+          loadNormalizedSpec(SpecParser.normalize(DEMO_CORPORATE_SPEC), 'Demo Corporativa');
+        });
+        el('btn-sample-petstore').addEventListener('click', () => {
+          const url = 'https://petstore3.swagger.io/api/v3/openapi.json';
+          el('input-spec-url').value = url;
+          fetchSpecFromUrl(url);
+        });
+
+        // Spec Dropzone
+        const dropzone = el('spec-dropzone');
+        const fileInput = el('input-spec-file');
+        dropzone.addEventListener('click', () => fileInput.click());
+        dropzone.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            fileInput.click();
+          }
+        });
+        fileInput.addEventListener('change', e => {
+          if (e.target.files && e.target.files[0]) handleSpecFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        ['dragenter', 'dragover'].forEach(evt => {
+          dropzone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropzone.classList.add('dropzone-active');
+          });
+        });
+        ['dragleave', 'drop'].forEach(evt => {
+          dropzone.addEventListener(evt, e => {
+            e.preventDefault();
+            dropzone.classList.remove('dropzone-active');
+          });
+        });
+        dropzone.addEventListener('drop', e => {
+          const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (file) handleSpecFile(file);
+        });
+
+        // Paste Modal
+        const modal = el('modal-paste');
+        const closeModal = () => modal.classList.add('hidden');
+        el('btn-open-paste').addEventListener('click', () => {
+          modal.classList.remove('hidden');
+          el('textarea-raw-spec').focus();
+        });
+        el('btn-close-paste').addEventListener('click', closeModal);
+        el('btn-cancel-paste').addEventListener('click', closeModal);
+        modal.addEventListener('click', e => {
+          if (e.target === modal) closeModal();
+        });
+        el('btn-apply-paste').addEventListener('click', () => {
+          try {
+            const parsed = SpecParser.parseRawText(el('textarea-raw-spec').value);
+            loadNormalizedSpec(parsed, 'Texto pegado');
+            closeModal();
+          } catch (err) {
+            showToast(`Error al parsear: ${err.message}`, 'error');
+          }
+        });
+
+        // Logo upload
+        const logoInput = el('input-logo-file');
+        el('btn-upload-logo').addEventListener('click', () => logoInput.click());
+        logoInput.addEventListener('change', e => {
+          if (e.target.files && e.target.files[0]) handleLogoFile(e.target.files[0]);
+          e.target.value = '';
+        });
+        el('btn-remove-logo').addEventListener('click', () => {
+          state.config.logoDataUrl = null;
+          el('logo-preview-img').src = '';
+          el('logo-preview-img').classList.add('hidden');
+          el('logo-placeholder-icon').classList.remove('hidden');
+          el('btn-remove-logo').classList.add('hidden');
+          showToast('Logo eliminado.', 'info');
+        });
+
+        // Branding & Structure Inputs
+        el('input-company-name').addEventListener('input', e => { state.config.companyName = e.target.value; });
+        el('select-classification').addEventListener('change', e => { state.config.classification = e.target.value; });
+        el('input-footer-text').addEventListener('input', e => { state.config.footerText = e.target.value; });
+        el('select-page-size').addEventListener('change', e => { state.config.pageSize = e.target.value; });
+        el('select-schema-style').addEventListener('change', e => { state.config.schemaStyle = e.target.value; });
+
+        el('input-primary-color').addEventListener('input', e => updateColorSelection(e.target.value));
+        document.querySelectorAll('.color-preset').forEach(btn => {
+          btn.addEventListener('click', () => updateColorSelection(btn.getAttribute('data-color')));
+        });
+
+        // Checkboxes
+        const chkMap = [
+          ['chk-cover', 'includeCover'],
+          ['chk-toc', 'includeToc'],
+          ['chk-servers', 'includeServers'],
+          ['chk-security', 'includeSecurity'],
+          ['chk-examples', 'includeExamples'],
+          ['chk-schemas', 'includeSchemas']
+        ];
+        chkMap.forEach(([id, key]) => {
+          el(id).addEventListener('change', e => { state.config[key] = e.target.checked; });
+        });
+
+        // Tag bulk select
+        el('btn-tags-all').addEventListener('click', () => {
+          if (!state.spec) return;
+          state.config.selectedTags = new Set(state.spec.tags.map(t => t.name));
+          renderAll();
+        });
+        el('btn-tags-none').addEventListener('click', () => {
+          state.config.selectedTags.clear();
+          renderAll();
+        });
+
+        // Search endpoints
+        el('input-endpoint-search').addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          renderInspector();
+        });
+      }
+
+      // Bootstrap
+      window.addEventListener('DOMContentLoaded', () => {
+        initTheme();
+        if (typeof lucide !== 'undefined' && lucide.createIcons) {
+          lucide.createIcons();
+        }
+        bindEvents();
+        const initialSpec = SpecParser.normalize(DEMO_CORPORATE_SPEC);
+        state.spec = initialSpec;
+        state.config.selectedTags = new Set(initialSpec.tags.map(t => t.name));
+        renderAll();
+      });
+    })();
+  </script>
+</body>
+</html>
