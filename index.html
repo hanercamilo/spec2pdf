@@ -63,6 +63,89 @@
       min-width: 3.6rem;
       text-align: center;
     }
+    .md-content p {
+      margin-bottom: 0.45rem;
+    }
+    .md-content p:last-child,
+    .md-content ul:last-child,
+    .md-content ol:last-child {
+      margin-bottom: 0;
+    }
+    .md-content h1, .md-content h2, .md-content h3, .md-content h4 {
+      font-weight: 700;
+      color: #0f172a;
+      margin-top: 0.75rem;
+      margin-bottom: 0.35rem;
+      line-height: 1.3;
+    }
+    html.dark .md-content h1,
+    html.dark .md-content h2,
+    html.dark .md-content h3,
+    html.dark .md-content h4 {
+      color: #f1f5f9;
+    }
+    .md-content h1 { font-size: 0.95rem; }
+    .md-content h2 { font-size: 0.88rem; }
+    .md-content h3 { font-size: 0.82rem; }
+    .md-content h4 { font-size: 0.78rem; }
+    .md-content ul {
+      list-style-type: disc;
+      padding-left: 1.2rem;
+      margin-bottom: 0.45rem;
+    }
+    .md-content ol {
+      list-style-type: decimal;
+      padding-left: 1.25rem;
+      margin-bottom: 0.45rem;
+    }
+    .md-content li {
+      margin-bottom: 0.2rem;
+    }
+    .md-content code {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+      font-size: 0.72rem;
+      padding: 0.08rem 0.32rem;
+      border-radius: 0.25rem;
+      background-color: #f1f5f9;
+      color: #4338ca;
+    }
+    html.dark .md-content code {
+      background-color: #1e293b;
+      color: #a5b4fc;
+    }
+    .md-content pre {
+      background-color: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 0.5rem;
+      padding: 0.5rem 0.7rem;
+      overflow-x: auto;
+      margin: 0.45rem 0;
+    }
+    html.dark .md-content pre {
+      background-color: #0f172a;
+      border-color: #1e293b;
+    }
+    .md-content pre code {
+      background: transparent;
+      padding: 0;
+      color: inherit;
+    }
+    .md-content blockquote {
+      border-left: 3px solid #3b82f6;
+      padding-left: 0.65rem;
+      color: #475569;
+      margin: 0.45rem 0;
+    }
+    html.dark .md-content blockquote {
+      color: #94a3b8;
+    }
+    .md-content a {
+      color: #2563eb;
+      text-decoration: underline;
+    }
+    html.dark .md-content a {
+      color: #60a5fa;
+    }
   </style>
 </head>
 <body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
@@ -430,7 +513,7 @@
                 <span id="spec-version" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-blue-100 text-blue-800 dark:bg-blue-900/60 dark:text-blue-200">v0.0.0</span>
                 <span id="spec-format" class="px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">OpenAPI</span>
               </div>
-              <p id="spec-description" class="text-xs text-slate-600 dark:text-slate-400 mt-1.5 leading-relaxed"></p>
+              <div id="spec-description" class="md-content text-xs text-slate-600 dark:text-slate-400 mt-2 leading-relaxed"></div>
             </div>
           </div>
 
@@ -1099,6 +1182,437 @@
       };
 
       /* =====================================================================
+       * 2.5. COMMONMARK / MARKDOWN RENDERER (PDFMAKE AST & SAFE HTML)
+       * ===================================================================*/
+      const MarkdownRenderer = {
+        GENERIC_TICK_TOKEN: '\uE000',
+
+        normalizeNewlines(text) {
+          return String(text ?? '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+        },
+
+        // Protect .NET/C# generic arity backticks (e.g. ApiResponse`1.Status) so they do not break inline code spans
+        protectLiteralTicks(text) {
+          return text.replace(/([A-Za-z0-9_])`(\d+)/g, `$1${this.GENERIC_TICK_TOKEN}$2`);
+        },
+
+        restoreLiteralTicks(text) {
+          return text.replace(new RegExp(this.GENERIC_TICK_TOKEN, 'g'), '`');
+        },
+
+        isSafeUrl(url) {
+          return /^(https?:\/\/|mailto:)/i.test((url || '').trim());
+        },
+
+        // Tokenizes inline Markdown into an array of pdfmake text fragments (supports nesting: bold+code, italic+code, links, etc.)
+        parseInlineToPdf(rawText, opts = {}, inherited = {}) {
+          const baseFontSize = opts.fontSize || 9;
+          const primary = opts.primaryColor || '#1E3A8A';
+          const codeBg = opts.codeBg || '#F1F5F9';
+          const text = this.protectLiteralTicks(String(rawText ?? ''));
+          const result = [];
+
+          const pushPlain = (chunk) => {
+            if (!chunk) return;
+            const restored = this.restoreLiteralTicks(chunk);
+            if (Object.keys(inherited).length === 0) {
+              result.push(restored);
+            } else {
+              result.push({ text: restored, ...inherited });
+            }
+          };
+
+          const pattern = /`([^`\n]+)`|\*\*\*([^\n]+?)\*\*\*|\*\*([^\n]+?)\*\*|__([^\n]+?)__|~~([^\n]+?)~~|\*([^\s*][^\n]*?[^\s*]|[^\s*])\*|(?<![A-Za-z0-9_])_([^\s_][^\n]*?[^\s_]|[^\s_])_(?![A-Za-z0-9_])|\[([^\]]+)\]\(([^)\s]+)\)/g;
+
+          let lastIdx = 0;
+          let match;
+          while ((match = pattern.exec(text)) !== null) {
+            if (match.index > lastIdx) {
+              pushPlain(text.slice(lastIdx, match.index));
+            }
+
+            if (match[1] !== undefined) {
+              // Inline code `...`
+              const codeText = this.restoreLiteralTicks(match[1]);
+              result.push({
+                text: ` ${codeText} `,
+                fontSize: Math.max(7.2, baseFontSize - 0.6),
+                color: primary,
+                background: codeBg,
+                bold: Boolean(inherited.bold),
+                italics: Boolean(inherited.italics)
+              });
+            } else if (match[2] !== undefined) {
+              // ***bold italic***
+              result.push(...this.parseInlineToPdf(match[2], opts, { ...inherited, bold: true, italics: true }));
+            } else if (match[3] !== undefined || match[4] !== undefined) {
+              // **bold** or __bold__
+              const inner = match[3] !== undefined ? match[3] : match[4];
+              result.push(...this.parseInlineToPdf(inner, opts, { ...inherited, bold: true }));
+            } else if (match[5] !== undefined) {
+              // ~~strike~~
+              result.push(...this.parseInlineToPdf(match[5], opts, { ...inherited, decoration: 'lineThrough' }));
+            } else if (match[6] !== undefined || match[7] !== undefined) {
+              // *italic* or _italic_
+              const inner = match[6] !== undefined ? match[6] : match[7];
+              result.push(...this.parseInlineToPdf(inner, opts, { ...inherited, italics: true }));
+            } else if (match[8] !== undefined && match[9] !== undefined) {
+              // [label](url)
+              const label = this.restoreLiteralTicks(match[8]);
+              const href = match[9];
+              if (this.isSafeUrl(href)) {
+                result.push({
+                  text: label,
+                  link: href,
+                  color: primary,
+                  decoration: 'underline',
+                  bold: Boolean(inherited.bold),
+                  italics: Boolean(inherited.italics)
+                });
+              } else {
+                pushPlain(label);
+              }
+            }
+
+            lastIdx = pattern.lastIndex;
+          }
+
+          if (lastIdx < text.length) {
+            pushPlain(text.slice(lastIdx));
+          }
+
+          return result.length ? result : [''];
+        },
+
+        // Compact inline Markdown for table cells (preserves line breaks as \n, parses bold/italic/code/links)
+        toPdfCell(rawText, opts = {}) {
+          const clean = this.normalizeNewlines(rawText).trim();
+          if (!clean) return { text: '—', style: opts.style || 'td' };
+          const lines = clean.split('\n');
+          const fragments = [];
+          lines.forEach((line, idx) => {
+            if (idx > 0) fragments.push('\n');
+            const trimmedLine = line.trim();
+            const bulletMatch = trimmedLine.match(/^[-*+]\s+(.*)$/);
+            if (bulletMatch) {
+              fragments.push('• ');
+              fragments.push(...this.parseInlineToPdf(bulletMatch[1], { ...opts, fontSize: opts.fontSize || 8 }));
+            } else {
+              fragments.push(...this.parseInlineToPdf(trimmedLine, { ...opts, fontSize: opts.fontSize || 8 }));
+            }
+          });
+          return {
+            text: fragments,
+            style: opts.style || 'td',
+            lineHeight: 1.25
+          };
+        },
+
+        // Full block-level Markdown to pdfmake content array (headings, ol, ul, paragraphs, code blocks, quotes, tables, hr)
+        toPdfBlocks(rawText, opts = {}) {
+          const clean = this.normalizeNewlines(rawText).trim();
+          if (!clean) return [];
+
+          const baseSize = opts.fontSize || 9;
+          const baseColor = opts.color || '#334155';
+          const primary = opts.primaryColor || '#1E3A8A';
+          const lineHeight = opts.lineHeight || 1.35;
+          const lines = clean.split('\n');
+          const blocks = [];
+
+          let i = 0;
+          while (i < lines.length) {
+            const line = lines[i];
+            const trimmed = line.trim();
+
+            // Skip blank lines
+            if (!trimmed) {
+              i++;
+              continue;
+            }
+
+            // Fenced code block ```
+            if (trimmed.startsWith('```')) {
+              const codeLines = [];
+              i++;
+              while (i < lines.length && !lines[i].trim().startsWith('```')) {
+                codeLines.push(lines[i]);
+                i++;
+              }
+              if (i < lines.length) i++;
+              blocks.push({
+                table: {
+                  widths: ['*'],
+                  body: [[{ text: codeLines.join('\n') || ' ', style: 'codeBlock' }]]
+                },
+                layout: 'codeBox',
+                margin: [0, 3, 0, 7]
+              });
+              continue;
+            }
+
+            // Horizontal rule --- or ***
+            if (/^([-*_])\1{2,}$/.test(trimmed)) {
+              blocks.push({
+                canvas: [{ type: 'line', x1: 0, y1: 0, x2: 515, y2: 0, lineWidth: 0.6, lineColor: '#CBD5E1' }],
+                margin: [0, 6, 0, 8]
+              });
+              i++;
+              continue;
+            }
+
+            // Heading # .. ####
+            const headingMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+            if (headingMatch) {
+              const level = headingMatch[1].length;
+              const sizeMap = { 1: baseSize + 4.5, 2: baseSize + 3, 3: baseSize + 1.5, 4: baseSize + 0.5 };
+              blocks.push({
+                text: this.parseInlineToPdf(headingMatch[2].trim(), { ...opts, fontSize: sizeMap[level] }),
+                fontSize: sizeMap[level],
+                bold: true,
+                color: level <= 2 ? primary : '#0F172A',
+                margin: [0, blocks.length === 0 ? 0 : 9, 0, 4]
+              });
+              i++;
+              continue;
+            }
+
+            // Blockquote >
+            if (trimmed.startsWith('>')) {
+              const quoteLines = [];
+              while (i < lines.length && lines[i].trim().startsWith('>')) {
+                quoteLines.push(lines[i].trim().replace(/^>\s?/, ''));
+                i++;
+              }
+              blocks.push({
+                table: {
+                  widths: ['*'],
+                  body: [[{
+                    text: this.parseInlineToPdf(quoteLines.join(' '), { ...opts, fontSize: baseSize - 0.3 }),
+                    fontSize: baseSize - 0.3,
+                    color: '#475569',
+                    italics: true,
+                    lineHeight
+                  }]]
+                },
+                layout: {
+                  hLineWidth: () => 0,
+                  vLineWidth: (idx) => (idx === 0 ? 2.5 : 0),
+                  vLineColor: () => primary,
+                  fillColor: () => '#F8FAFC',
+                  paddingLeft: () => 8,
+                  paddingRight: () => 8,
+                  paddingTop: () => 5,
+                  paddingBottom: () => 5
+                },
+                margin: [0, 3, 0, 7]
+              });
+              continue;
+            }
+
+            // Markdown table
+            if (trimmed.includes('|') && i + 1 < lines.length && /^\s*\|?[\s:-]+\|[\s|:-]+\s*$/.test(lines[i + 1])) {
+              const splitRow = (r) => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+              const headers = splitRow(trimmed);
+              i += 2;
+              const rows = [];
+              while (i < lines.length && lines[i].trim().includes('|') && lines[i].trim() !== '') {
+                const cells = splitRow(lines[i]);
+                while (cells.length < headers.length) cells.push('');
+                rows.push(cells.slice(0, headers.length));
+                i++;
+              }
+              blocks.push({
+                table: {
+                  headerRows: 1,
+                  widths: headers.map(() => '*'),
+                  body: [
+                    headers.map(h => ({ text: this.parseInlineToPdf(h, { ...opts, fontSize: 8 }), style: 'th' })),
+                    ...rows.map(r => r.map(c => ({ text: this.parseInlineToPdf(c, { ...opts, fontSize: 8 }), style: 'td' })))
+                  ]
+                },
+                layout: 'corporateTable',
+                margin: [0, 4, 0, 8]
+              });
+              continue;
+            }
+
+            // Ordered list: 1. item
+            if (/^\d+\.\s+/.test(trimmed)) {
+              const items = [];
+              while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                const itemText = lines[i].trim().replace(/^\d+\.\s+/, '');
+                items.push({
+                  text: this.parseInlineToPdf(itemText, { ...opts, fontSize: baseSize }),
+                  fontSize: baseSize,
+                  color: baseColor,
+                  lineHeight,
+                  margin: [0, 1.5, 0, 2]
+                });
+                i++;
+              }
+              blocks.push({ ol: items, margin: [6, 2, 0, 6] });
+              continue;
+            }
+
+            // Unordered list: - item / * item / + item
+            if (/^[-*+]\s+/.test(trimmed)) {
+              const items = [];
+              while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+                const itemText = lines[i].trim().replace(/^[-*+]\s+/, '');
+                items.push({
+                  text: this.parseInlineToPdf(itemText, { ...opts, fontSize: baseSize }),
+                  fontSize: baseSize,
+                  color: baseColor,
+                  lineHeight,
+                  margin: [0, 1.5, 0, 2]
+                });
+                i++;
+              }
+              blocks.push({ ul: items, margin: [6, 2, 0, 6] });
+              continue;
+            }
+
+            // Standard paragraph (collect consecutive plain lines)
+            const paraLines = [];
+            while (
+              i < lines.length &&
+              lines[i].trim() !== '' &&
+              !lines[i].trim().startsWith('```') &&
+              !/^#{1,4}\s+/.test(lines[i].trim()) &&
+              !lines[i].trim().startsWith('>') &&
+              !/^\d+\.\s+/.test(lines[i].trim()) &&
+              !/^[-*+]\s+/.test(lines[i].trim()) &&
+              !/^([-*_])\1{2,}$/.test(lines[i].trim())
+            ) {
+              paraLines.push(lines[i].trim());
+              i++;
+            }
+            if (paraLines.length) {
+              blocks.push({
+                text: this.parseInlineToPdf(paraLines.join(' '), { ...opts, fontSize: baseSize }),
+                fontSize: baseSize,
+                color: baseColor,
+                lineHeight,
+                margin: [0, 0, 0, 5]
+              });
+            }
+          }
+
+          return blocks;
+        },
+
+        // Safe HTML inline Markdown renderer for Web Inspector
+        parseInlineToHtml(rawText) {
+          const escaped = escapeHtml(this.protectLiteralTicks(String(rawText ?? '')));
+          const codePlaceholders = [];
+          let html = escaped.replace(/`([^`\n]+)`/g, (_, code) => {
+            const idx = codePlaceholders.length;
+            codePlaceholders.push(`<code>${this.restoreLiteralTicks(code)}</code>`);
+            return `\uE001${idx}\uE002`;
+          });
+
+          html = html
+            .replace(/\*\*\*([^\n]+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+            .replace(/\*\*([^\n]+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/__([^\n]+?)__/g, '<strong>$1</strong>')
+            .replace(/~~([^\n]+?)~~/g, '<del>$1</del>')
+            .replace(/\*([^\s*][^\n]*?[^\s*]|[^\s*])\*/g, '<em>$1</em>')
+            .replace(/(?<![A-Za-z0-9_])_([^\s_][^\n]*?[^\s_]|[^\s_])_(?![A-Za-z0-9_])/g, '<em>$1</em>')
+            .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+              return this.isSafeUrl(url)
+                ? `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`
+                : label;
+            });
+
+          html = html.replace(/\uE001(\d+)\uE002/g, (_, idx) => codePlaceholders[Number(idx)] || '');
+          return this.restoreLiteralTicks(html);
+        },
+
+        // Safe HTML block Markdown renderer for Web Inspector
+        toHtml(rawText) {
+          const clean = this.normalizeNewlines(rawText).trim();
+          if (!clean) return '';
+          const lines = clean.split('\n');
+          const out = [];
+          let i = 0;
+
+          while (i < lines.length) {
+            const trimmed = lines[i].trim();
+            if (!trimmed) { i++; continue; }
+
+            if (trimmed.startsWith('```')) {
+              const codeLines = [];
+              i++;
+              while (i < lines.length && !lines[i].trim().startsWith('```')) {
+                codeLines.push(lines[i]);
+                i++;
+              }
+              if (i < lines.length) i++;
+              out.push(`<pre><code>${escapeHtml(codeLines.join('\n'))}</code></pre>`);
+              continue;
+            }
+
+            const hMatch = trimmed.match(/^(#{1,4})\s+(.*)$/);
+            if (hMatch) {
+              const lvl = hMatch[1].length;
+              out.push(`<h${lvl}>${this.parseInlineToHtml(hMatch[2])}</h${lvl}>`);
+              i++;
+              continue;
+            }
+
+            if (trimmed.startsWith('>')) {
+              const qLines = [];
+              while (i < lines.length && lines[i].trim().startsWith('>')) {
+                qLines.push(lines[i].trim().replace(/^>\s?/, ''));
+                i++;
+              }
+              out.push(`<blockquote>${this.parseInlineToHtml(qLines.join(' '))}</blockquote>`);
+              continue;
+            }
+
+            if (/^\d+\.\s+/.test(trimmed)) {
+              const items = [];
+              while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
+                items.push(`<li>${this.parseInlineToHtml(lines[i].trim().replace(/^\d+\.\s+/, ''))}</li>`);
+                i++;
+              }
+              out.push(`<ol>${items.join('')}</ol>`);
+              continue;
+            }
+
+            if (/^[-*+]\s+/.test(trimmed)) {
+              const items = [];
+              while (i < lines.length && /^[-*+]\s+/.test(lines[i].trim())) {
+                items.push(`<li>${this.parseInlineToHtml(lines[i].trim().replace(/^[-*+]\s+/, ''))}</li>`);
+                i++;
+              }
+              out.push(`<ul>${items.join('')}</ul>`);
+              continue;
+            }
+
+            const pLines = [];
+            while (
+              i < lines.length &&
+              lines[i].trim() !== '' &&
+              !lines[i].trim().startsWith('```') &&
+              !/^#{1,4}\s+/.test(lines[i].trim()) &&
+              !lines[i].trim().startsWith('>') &&
+              !/^\d+\.\s+/.test(lines[i].trim()) &&
+              !/^[-*+]\s+/.test(lines[i].trim())
+            ) {
+              pLines.push(lines[i].trim());
+              i++;
+            }
+            if (pLines.length) {
+              out.push(`<p>${this.parseInlineToHtml(pLines.join(' '))}</p>`);
+            }
+          }
+          return out.join('');
+        }
+      };
+
+      /* =====================================================================
        * 3. PDFMAKE CORPORATE DOCUMENT BUILDER
        * ===================================================================*/
       const PdfDocumentBuilder = {
@@ -1198,13 +1712,18 @@
             });
 
             if (spec.meta.description) {
-              content.push({
-                text: spec.meta.description,
-                fontSize: 11,
-                color: '#475569',
-                lineHeight: 1.45,
-                margin: [0, 0, 0, 32]
+              const mdBlocks = MarkdownRenderer.toPdfBlocks(spec.meta.description, {
+                fontSize: 9.8,
+                color: '#334155',
+                primaryColor: primary,
+                lineHeight: 1.4
               });
+              if (mdBlocks.length) {
+                content.push({
+                  stack: mdBlocks,
+                  margin: [0, 0, 0, 18]
+                });
+              }
             }
 
             // Cover Metadata Table
@@ -1299,7 +1818,7 @@
                       { text: sc.name, style: 'tdBold' },
                       { text: sc.type, style: 'tdMono' },
                       { text: sc.details, style: 'tdMono' },
-                      { text: sc.description, style: 'td' }
+                      MarkdownRenderer.toPdfCell(sc.description, { style: 'td', primaryColor: primary })
                     ])
                   ]
                 },
@@ -1324,12 +1843,15 @@
             });
 
             if (tag.description) {
-              content.push({
-                text: tag.description,
+              const tagMd = MarkdownRenderer.toPdfBlocks(tag.description, {
                 fontSize: 9.5,
                 color: '#475569',
-                margin: [0, 0, 0, 10]
+                primaryColor: primary,
+                lineHeight: 1.35
               });
+              if (tagMd.length) {
+                content.push({ stack: tagMd, margin: [0, 0, 0, 8] });
+              }
             }
 
             tag.operations.forEach((op, opIdx) => {
@@ -1382,12 +1904,15 @@
               });
 
               if (op.description && op.description !== op.summary) {
-                opBlock.push({
-                  text: op.description,
-                  fontSize: 9,
+                const opMd = MarkdownRenderer.toPdfBlocks(op.description, {
+                  fontSize: 8.8,
                   color: '#334155',
-                  margin: [0, 0, 0, 6]
+                  primaryColor: primary,
+                  lineHeight: 1.35
                 });
+                if (opMd.length) {
+                  opBlock.push({ stack: opMd, margin: [0, 0, 0, 6] });
+                }
               }
 
               // Parameters Table
@@ -1410,7 +1935,7 @@
                         { text: p.in, style: 'td' },
                         { text: p.type, style: 'tdMono' },
                         { text: p.required ? 'Sí' : 'No', style: p.required ? 'tdReq' : 'td' },
-                        { text: p.description, style: 'td' }
+                        MarkdownRenderer.toPdfCell(p.description, { style: 'td', primaryColor: primary })
                       ])
                     ]
                   },
@@ -1442,7 +1967,7 @@
                           { text: r.name, style: 'tdMonoBold' },
                           { text: r.type, style: 'tdMono' },
                           { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
-                          { text: r.description, style: 'td' }
+                          MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                         ])
                       ]
                     },
@@ -1479,7 +2004,7 @@
                       ...op.responses.map(r => [
                         { text: String(r.code), bold: true, fontSize: 8.5, color: this.statusColor(r.code) },
                         { text: r.schemaName, style: 'tdMono' },
-                        { text: r.description, style: 'td' }
+                        MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                       ])
                     ]
                   },
@@ -1532,7 +2057,15 @@
                 margin: [0, 10, 0, 2]
               });
               if (sc.description) {
-                content.push({ text: sc.description, fontSize: 8.5, color: '#475569', margin: [0, 0, 0, 4] });
+                const scMd = MarkdownRenderer.toPdfBlocks(sc.description, {
+                  fontSize: 8.5,
+                  color: '#475569',
+                  primaryColor: primary,
+                  lineHeight: 1.3
+                });
+                if (scMd.length) {
+                  content.push({ stack: scMd, margin: [0, 0, 0, 4] });
+                }
               }
               if (sc.rows.length) {
                 content.push({
@@ -1550,7 +2083,7 @@
                         { text: r.name, style: 'tdMonoBold' },
                         { text: r.type, style: 'tdMono' },
                         { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
-                        { text: r.description, style: 'td' }
+                        MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                       ])
                     ]
                   },
@@ -1804,7 +2337,7 @@
         el('spec-title').textContent = spec.meta.title;
         el('spec-version').textContent = `v${spec.meta.version}`;
         el('spec-format').textContent = spec.meta.specVersion;
-        el('spec-description').textContent = spec.meta.description || 'Sin descripción registrada en la especificación.';
+        el('spec-description').innerHTML = spec.meta.description ? MarkdownRenderer.toHtml(spec.meta.description) : '<p>Sin descripción registrada en la especificación.</p>';
 
         el('stat-endpoints').textContent = String(activeOps.length);
         el('stat-tags').textContent = `${activeTags.length}/${spec.tags.length}`;
@@ -1856,7 +2389,7 @@
                   <span class="hidden sm:inline text-xs text-slate-500 dark:text-slate-400 truncate ml-auto">${escapeHtml(op.summary)}</span>
                 </summary>
                 <div class="px-4 pb-3 pt-1 bg-slate-50/50 dark:bg-slate-950/40 text-xs space-y-2">
-                  ${op.description ? `<p class="text-slate-600 dark:text-slate-400">${escapeHtml(op.description)}</p>` : ''}
+                  ${op.description ? `<div class="md-content text-slate-600 dark:text-slate-400">${MarkdownRenderer.toHtml(op.description)}</div>` : ''}
                   <div class="flex flex-wrap gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                     <span><strong>Parámetros:</strong> ${paramCount}</span>
                     <span><strong>Body:</strong> ${op.requestBody ? escapeHtml(op.requestBody.contentType) : 'Ninguno'}</span>
