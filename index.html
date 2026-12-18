@@ -1660,7 +1660,13 @@
               margin: [0, 0, 0, 28]
             });
 
-            if (cfg.logoDataUrl) {
+            if (cfg.logoType === 'svg' && cfg.logoSvg && !cfg.forceRasterLogo) {
+              content.push({
+                svg: cfg.logoSvg,
+                fit: [170, 68],
+                margin: [0, 0, 0, 24]
+              });
+            } else if (cfg.logoDataUrl) {
               content.push({
                 image: cfg.logoDataUrl,
                 fit: [170, 68],
@@ -2205,6 +2211,8 @@
         lastPdfBlobUrl: null,
         config: {
           logoDataUrl: null,
+          logoSvg: null,
+          logoType: null,
           companyName: 'Acme Financial Tech',
           classification: 'CONFIDENCIAL',
           footerText: 'Documentación Técnica Oficial — Prohibida su distribución no autorizada',
@@ -2487,6 +2495,23 @@
         return `${slug}-v${ver}.pdf`;
       }
 
+      function runPdfAction(actionFn) {
+        const tryBuild = (forceRaster) => {
+          const cfg = forceRaster ? { ...state.config, forceRasterLogo: true } : state.config;
+          const docDef = PdfDocumentBuilder.build(state.spec, cfg);
+          return pdfMake.createPdf(docDef, docDef.tableLayouts);
+        };
+        try {
+          actionFn(tryBuild(false));
+        } catch (err) {
+          if (state.config.logoType === 'svg' && state.config.logoDataUrl) {
+            actionFn(tryBuild(true));
+          } else {
+            throw err;
+          }
+        }
+      }
+
       function generatePdfPreview() {
         if (!ensurePdfMakeReady()) return;
         const loading = el('pdf-loading-state');
@@ -2498,14 +2523,14 @@
 
         setTimeout(() => {
           try {
-            const docDef = PdfDocumentBuilder.build(state.spec, state.config);
-            const pdfDoc = pdfMake.createPdf(docDef, docDef.tableLayouts);
-            pdfDoc.getBlob(blob => {
-              if (state.lastPdfBlobUrl) URL.revokeObjectURL(state.lastPdfBlobUrl);
-              state.lastPdfBlobUrl = URL.createObjectURL(blob);
-              iframe.src = state.lastPdfBlobUrl;
-              loading.classList.add('hidden');
-              frameWrap.classList.remove('hidden');
+            runPdfAction(pdfDoc => {
+              pdfDoc.getBlob(blob => {
+                if (state.lastPdfBlobUrl) URL.revokeObjectURL(state.lastPdfBlobUrl);
+                state.lastPdfBlobUrl = URL.createObjectURL(blob);
+                iframe.src = state.lastPdfBlobUrl;
+                loading.classList.add('hidden');
+                frameWrap.classList.remove('hidden');
+              });
             });
           } catch (err) {
             loading.classList.add('hidden');
@@ -2518,9 +2543,8 @@
       function downloadCorporatePdf() {
         if (!ensurePdfMakeReady()) return;
         try {
-          const docDef = PdfDocumentBuilder.build(state.spec, state.config);
           const filename = buildSafeFilename();
-          pdfMake.createPdf(docDef, docDef.tableLayouts).download(filename);
+          runPdfAction(pdfDoc => pdfDoc.download(filename));
           showToast(`Descargando ${filename}`, 'success');
         } catch (err) {
           showToast(`Error al generar PDF: ${err.message}`, 'error');
@@ -2530,8 +2554,7 @@
       function openPdfInNewTab() {
         if (!ensurePdfMakeReady()) return;
         try {
-          const docDef = PdfDocumentBuilder.build(state.spec, state.config);
-          pdfMake.createPdf(docDef, docDef.tableLayouts).open();
+          runPdfAction(pdfDoc => pdfDoc.open());
         } catch (err) {
           showToast(`Error al abrir PDF: ${err.message}`, 'error');
         }
@@ -2617,31 +2640,88 @@
         reader.readAsText(file);
       }
 
+      function applyLogoPreviewUi(previewSrc, label) {
+        el('logo-preview-img').src = previewSrc;
+        el('logo-preview-img').classList.remove('hidden');
+        el('logo-placeholder-icon').classList.add('hidden');
+        el('btn-remove-logo').classList.remove('hidden');
+        showToast(label || 'Logo corporativo cargado.', 'success');
+      }
+
       function handleLogoFile(file) {
         if (!file) return;
+        const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name || '');
+        const isNativeRaster = file.type === 'image/png' || file.type === 'image/jpeg' || /\.(png|jpe?g)$/i.test(file.name || '');
+
+        if (isSvg) {
+          const textReader = new FileReader();
+          textReader.onload = () => {
+            const svgText = String(textReader.result || '').trim();
+            if (!svgText.includes('<svg')) {
+              showToast('El archivo SVG no es válido.', 'error');
+              return;
+            }
+            state.config.logoType = 'svg';
+            state.config.logoSvg = svgText;
+            const svgDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgText);
+            applyLogoPreviewUi(svgDataUrl, 'Logo SVG cargado en calidad vectorial.');
+
+            // Pre-render ultra-high-DPI PNG fallback (2000px) in case an SVG uses unsupported filters
+            const img = new Image();
+            img.onload = () => {
+              const natW = img.naturalWidth || 400;
+              const natH = img.naturalHeight || 200;
+              const targetW = 2000;
+              const targetH = Math.max(1, Math.round((natH / natW) * targetW));
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingQuality = 'high';
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+              state.config.logoDataUrl = canvas.toDataURL('image/png');
+            };
+            img.src = svgDataUrl;
+          };
+          textReader.onerror = () => showToast('No se pudo leer el archivo SVG.', 'error');
+          textReader.readAsText(file);
+          return;
+        }
+
         const reader = new FileReader();
         reader.onload = () => {
+          const rawDataUrl = reader.result;
+          if (isNativeRaster) {
+            // Preserve 100% original PNG/JPG bytes with zero downscaling or recompression
+            state.config.logoType = 'raster';
+            state.config.logoSvg = null;
+            state.config.logoDataUrl = rawDataUrl;
+            applyLogoPreviewUi(rawDataUrl, 'Logo cargado en calidad original.');
+            return;
+          }
+
+          // Convert WebP or other browser-supported raster formats to full-resolution lossless PNG
           const img = new Image();
           img.onload = () => {
-            // Rasterize to PNG via offscreen canvas so SVG/WebP/PNG/JPG all work seamlessly in pdfmake
-            const maxW = 480;
-            const scale = img.width > maxW ? maxW / img.width : 1;
+            const w = img.naturalWidth || img.width || 1;
+            const h = img.naturalHeight || img.height || 1;
             const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(img.width * scale));
-            canvas.height = Math.max(1, Math.round(img.height * scale));
+            canvas.width = w;
+            canvas.height = h;
             const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            ctx.drawImage(img, 0, 0, w, h);
             const pngDataUrl = canvas.toDataURL('image/png');
 
+            state.config.logoType = 'raster';
+            state.config.logoSvg = null;
             state.config.logoDataUrl = pngDataUrl;
-            el('logo-preview-img').src = pngDataUrl;
-            el('logo-preview-img').classList.remove('hidden');
-            el('logo-placeholder-icon').classList.add('hidden');
-            el('btn-remove-logo').classList.remove('hidden');
-            showToast('Logo corporativo cargado.', 'success');
+            applyLogoPreviewUi(pngDataUrl, 'Logo convertido a PNG en resolución original.');
           };
           img.onerror = () => showToast('Formato de imagen no compatible.', 'error');
-          img.src = reader.result;
+          img.src = rawDataUrl;
         };
         reader.readAsDataURL(file);
       }
@@ -2810,6 +2890,8 @@
         });
         el('btn-remove-logo').addEventListener('click', () => {
           state.config.logoDataUrl = null;
+          state.config.logoSvg = null;
+          state.config.logoType = null;
           el('logo-preview-img').src = '';
           el('logo-preview-img').classList.add('hidden');
           el('logo-placeholder-icon').classList.remove('hidden');
