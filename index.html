@@ -1200,6 +1200,15 @@
           return text.replace(new RegExp(this.GENERIC_TICK_TOKEN, 'g'), '`');
         },
 
+        // Insert invisible zero-width break points inside long unbroken tokens (URLs, namespaces, class names)
+        // so pdfmake never expands table columns past the page margin
+        softWrap(str, maxRun = 18) {
+          return String(str ?? '').replace(/\S{16,}/g, token => {
+            const withDelims = token.replace(/([./_\-<>,;:?=&#])/g, '$1\u200B');
+            return withDelims.replace(new RegExp(`([^\u200B]{${maxRun}})(?=[^\u200B])`, 'g'), '$1\u200B');
+          });
+        },
+
         isSafeUrl(url) {
           return /^(https?:\/\/|mailto:)/i.test((url || '').trim());
         },
@@ -1214,7 +1223,7 @@
 
           const pushPlain = (chunk) => {
             if (!chunk) return;
-            const restored = this.restoreLiteralTicks(chunk);
+            const restored = this.softWrap(this.restoreLiteralTicks(chunk));
             if (Object.keys(inherited).length === 0) {
               result.push(restored);
             } else {
@@ -1233,7 +1242,7 @@
 
             if (match[1] !== undefined) {
               // Inline code `...`
-              const codeText = this.restoreLiteralTicks(match[1]);
+              const codeText = this.softWrap(this.restoreLiteralTicks(match[1]));
               result.push({
                 text: ` ${codeText} `,
                 fontSize: Math.max(7.2, baseFontSize - 0.6),
@@ -1425,7 +1434,7 @@
               blocks.push({
                 table: {
                   headerRows: 1,
-                  widths: headers.map(() => '*'),
+                  widths: headers.map(() => `${Math.floor(100 / Math.max(1, headers.length))}%`),
                   body: [
                     headers.map(h => ({ text: this.parseInlineToPdf(h, { ...opts, fontSize: 8 }), style: 'th' })),
                     ...rows.map(r => r.map(c => ({ text: this.parseInlineToPdf(c, { ...opts, fontSize: 8 }), style: 'td' })))
@@ -1738,7 +1747,7 @@
               [{ text: 'Cobertura incluida', style: 'metaKey' }, { text: `${totalEndpoints} endpoints en ${activeTags.length} módulos · ${spec.schemas.length} modelos`, style: 'metaVal' }]
             ];
             if (spec.meta.servers.length) {
-              metaRows.push([{ text: 'Servidor principal', style: 'metaKey' }, { text: spec.meta.servers[0].url, style: 'metaValMono' }]);
+              metaRows.push([{ text: 'Servidor principal', style: 'metaKey' }, { text: MarkdownRenderer.softWrap(spec.meta.servers[0].url), style: 'metaValMono' }]);
             }
             if (spec.meta.contact && (spec.meta.contact.name || spec.meta.contact.email)) {
               const cText = [spec.meta.contact.name, spec.meta.contact.email].filter(Boolean).join(' · ');
@@ -1750,7 +1759,7 @@
 
             content.push({
               table: {
-                widths: [140, '*'],
+                widths: ['28%', '72%'],
                 body: metaRows
               },
               layout: {
@@ -1793,11 +1802,11 @@
               content.push({
                 table: {
                   headerRows: 1,
-                  widths: ['*', 160],
+                  widths: ['64%', '36%'],
                   body: [
                     [{ text: 'URL Base', style: 'th' }, { text: 'Descripción', style: 'th' }],
                     ...spec.meta.servers.map(s => [
-                      { text: s.url || '—', style: 'tdMono' },
+                      { text: MarkdownRenderer.softWrap(s.url || '—'), style: 'tdMono' },
                       { text: s.description || '—', style: 'td' }
                     ])
                   ]
@@ -1812,7 +1821,7 @@
               content.push({
                 table: {
                   headerRows: 1,
-                  widths: [110, 80, 110, '*'],
+                  widths: ['20%', '14%', '20%', '46%'],
                   body: [
                     [
                       { text: 'Esquema', style: 'th' },
@@ -1821,9 +1830,9 @@
                       { text: 'Descripción', style: 'th' }
                     ],
                     ...spec.securitySchemes.map(sc => [
-                      { text: sc.name, style: 'tdBold' },
+                      { text: MarkdownRenderer.softWrap(sc.name), style: 'tdBold' },
                       { text: sc.type, style: 'tdMono' },
-                      { text: sc.details, style: 'tdMono' },
+                      { text: MarkdownRenderer.softWrap(sc.details), style: 'tdMono' },
                       MarkdownRenderer.toPdfCell(sc.description, { style: 'td', primaryColor: primary })
                     ])
                   ]
@@ -1881,7 +1890,7 @@
                     {
                       stack: [
                         {
-                          text: op.path + (op.deprecated ? '  [DEPRECADO]' : ''),
+                          text: MarkdownRenderer.softWrap(op.path, 26) + (op.deprecated ? '  [DEPRECADO]' : ''),
                           fontSize: 10,
                           bold: true,
                           color: op.deprecated ? '#94A3B8' : '#0F172A'
@@ -1927,7 +1936,7 @@
                 opBlock.push({
                   table: {
                     headerRows: 1,
-                    widths: [105, 52, 85, 48, '*'],
+                    widths: ['20%', '11%', '17%', '8%', '44%'],
                     body: [
                       [
                         { text: 'Nombre', style: 'th' },
@@ -1937,9 +1946,9 @@
                         { text: 'Descripción', style: 'th' }
                       ],
                       ...op.parameters.map(p => [
-                        { text: p.name, style: 'tdMonoBold' },
+                        { text: MarkdownRenderer.softWrap(p.name, 14), style: 'tdMonoBold' },
                         { text: p.in, style: 'td' },
-                        { text: p.type, style: 'tdMono' },
+                        { text: MarkdownRenderer.softWrap(p.type, 14), style: 'tdMono' },
                         { text: p.required ? 'Sí' : 'No', style: p.required ? 'tdReq' : 'td' },
                         MarkdownRenderer.toPdfCell(p.description, { style: 'td', primaryColor: primary })
                       ])
@@ -1961,7 +1970,7 @@
                   opBlock.push({
                     table: {
                       headerRows: 1,
-                      widths: [125, 95, 45, '*'],
+                      widths: ['23%', '18%', '8%', '51%'],
                       body: [
                         [
                           { text: 'Campo', style: 'th' },
@@ -1970,8 +1979,8 @@
                           { text: 'Descripción', style: 'th' }
                         ],
                         ...op.requestBody.rows.map(r => [
-                          { text: r.name, style: 'tdMonoBold' },
-                          { text: r.type, style: 'tdMono' },
+                          { text: MarkdownRenderer.softWrap(r.name, 15), style: 'tdMonoBold' },
+                          { text: MarkdownRenderer.softWrap(r.type, 14), style: 'tdMono' },
                           { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
                           MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                         ])
@@ -2000,7 +2009,7 @@
                 opBlock.push({
                   table: {
                     headerRows: 1,
-                    widths: [46, 110, '*'],
+                    widths: ['10%', '26%', '64%'],
                     body: [
                       [
                         { text: 'Código', style: 'th' },
@@ -2009,7 +2018,7 @@
                       ],
                       ...op.responses.map(r => [
                         { text: String(r.code), bold: true, fontSize: 8.5, color: this.statusColor(r.code) },
-                        { text: r.schemaName, style: 'tdMono' },
+                        { text: MarkdownRenderer.softWrap(r.schemaName, 16), style: 'tdMono' },
                         MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                       ])
                     ]
@@ -2077,7 +2086,7 @@
                 content.push({
                   table: {
                     headerRows: 1,
-                    widths: [130, 95, 45, '*'],
+                    widths: ['23%', '18%', '8%', '51%'],
                     body: [
                       [
                         { text: 'Propiedad', style: 'th' },
@@ -2086,8 +2095,8 @@
                         { text: 'Descripción', style: 'th' }
                       ],
                       ...sc.rows.map(r => [
-                        { text: r.name, style: 'tdMonoBold' },
-                        { text: r.type, style: 'tdMono' },
+                        { text: MarkdownRenderer.softWrap(r.name, 15), style: 'tdMonoBold' },
+                        { text: MarkdownRenderer.softWrap(r.type, 14), style: 'tdMono' },
                         { text: r.required ? 'Sí' : 'No', style: r.required ? 'tdReq' : 'td' },
                         MarkdownRenderer.toPdfCell(r.description, { style: 'td', primaryColor: primary })
                       ])
@@ -2107,8 +2116,8 @@
               vLineWidth: () => 0,
               hLineColor: (i) => (i === 1 ? primary : '#E2E8F0'),
               fillColor: (rowIndex) => (rowIndex === 0 ? tint : (rowIndex % 2 === 0 ? '#F8FAFC' : null)),
-              paddingLeft: () => 6,
-              paddingRight: () => 6,
+              paddingLeft: () => 5,
+              paddingRight: () => 5,
               paddingTop: () => 4.5,
               paddingBottom: () => 4.5
             },
