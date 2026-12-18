@@ -1343,7 +1343,7 @@
               blocks.push({
                 table: {
                   widths: ['*'],
-                  body: [[{ text: codeLines.join('\n') || ' ', style: 'codeBlock' }]]
+                  body: [[{ text: codeLines.join('\n') || ' ', style: 'codeBlock', preserveLeadingSpaces: true }]]
                 },
                 layout: 'codeBox',
                 margin: [0, 3, 0, 7]
@@ -1628,7 +1628,7 @@
 
         safeJsonString(obj, maxChars = 1400) {
           try {
-            const s = JSON.stringify(obj, null, 2);
+            const s = JSON.stringify(obj, null, 4);
             return s.length > maxChars ? s.slice(0, maxChars) + '\n... (truncado)' : s;
           } catch {
             return '';
@@ -1986,7 +1986,7 @@
                   opBlock.push({
                     table: {
                       widths: ['*'],
-                      body: [[{ text: this.safeJsonString(op.requestBody.example), style: 'codeBlock' }]]
+                      body: [[{ text: this.safeJsonString(op.requestBody.example), style: 'codeBlock', preserveLeadingSpaces: true }]]
                     },
                     layout: 'codeBox',
                     margin: [0, 2, 0, 8]
@@ -2031,7 +2031,7 @@
                     opBlock.push({
                       table: {
                         widths: ['*'],
-                        body: [[{ text: this.safeJsonString(firstSuccess.example), style: 'codeBlock' }]]
+                        body: [[{ text: this.safeJsonString(firstSuccess.example), style: 'codeBlock', preserveLeadingSpaces: true }]]
                       },
                       layout: 'codeBox',
                       margin: [0, 0, 0, 8]
@@ -2194,7 +2194,7 @@
               tdMono: { fontSize: 7.8, color: '#334155' },
               tdMonoBold: { fontSize: 7.8, bold: true, color: '#0F172A' },
               tdReq: { fontSize: 8, bold: true, color: '#BE123C' },
-              codeBlock: { fontSize: 7.5, color: '#1E293B', lineHeight: 1.25 }
+              codeBlock: { fontSize: 7.5, color: '#1E293B', lineHeight: 1.3, preserveLeadingSpaces: true }
             },
             tableLayouts
           };
